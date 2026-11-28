@@ -73,7 +73,10 @@ router.get("/products", async (req, res): Promise<void> => {
 
   const offset = (pageNum - 1) * limitNum;
 
-  const conditions = [eq(productsTable.status, "active")];
+  const conditions = [
+    eq(productsTable.status, "active"),
+    eq(productsTable.currency, "Pi"),
+  ];
 
   if (category) {
     const categoryId = parseInt(category, 10);
@@ -194,6 +197,7 @@ router.get("/products/featured", async (_req, res): Promise<void> => {
       and(
         eq(productsTable.isFeatured, true),
         eq(productsTable.status, "active"),
+        eq(productsTable.currency, "Pi"),
       ),
     )
     .orderBy(desc(productsTable.createdAt))
@@ -242,7 +246,7 @@ router.get("/products/:id", async (req, res): Promise<void> => {
     )
     .where(eq(productsTable.id, id));
 
-  if (!row) {
+  if (!row || row.product.currency !== "Pi") {
     res.status(404).json({
       error: "Product not found",
     });
@@ -295,6 +299,11 @@ router.post(
         error:
           "name, description, price, categoryId are required",
       });
+      return;
+    }
+
+    if (currency != null && currency !== "Pi") {
+      res.status(400).json({ error: "Mainnet products must be priced in Pi" });
       return;
     }
 
@@ -377,11 +386,7 @@ router.post(
         name: name.trim(),
         description: description.trim(),
         price: String(numericPrice),
-        currency:
-          typeof currency === "string" &&
-          currency.trim()
-            ? currency.trim()
-            : "Pi",
+        currency: "Pi",
         stock: numericStock,
         categoryId: numericCategoryId,
         sellerId: req.user!.id,
@@ -514,17 +519,12 @@ router.patch(
     }
 
     if (currency != null) {
-      if (
-        typeof currency !== "string" ||
-        !currency.trim()
-      ) {
-        res.status(400).json({
-          error: "currency must be a non-empty string",
-        });
+      if (currency !== "Pi") {
+        res.status(400).json({ error: "Mainnet products must be priced in Pi" });
         return;
       }
 
-      update.currency = currency.trim();
+      update.currency = "Pi";
     }
 
     if (stock != null) {
