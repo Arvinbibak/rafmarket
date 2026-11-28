@@ -46,7 +46,7 @@ export function TermsOfService() {
       <h2>1. About RAFMARKET</h2>
       <p>RAFMARKET provides marketplace software that helps users discover listings, communicate transaction information, and manage buyer and seller orders. Users are responsible for the accuracy and legality of their listings and for complying with applicable laws.</p>
       <h2>2. Pi Network and transaction environment</h2>
-      <p>This RAFMARKET instance is intended for the Pi Mainnet. Mainnet Pi may have real economic value. Do not assume an order is paid unless RAFMARKET displays a server-verified payment status. Testnet Pi, when used in a separate test environment, has no monetary value.</p>
+      <p>This RAFMARKET instance is intended for the Pi Mainnet. All Mainnet marketplace listings and purchases are priced and paid in Pi; non-Pi tokens and fiat currency are not accepted. Mainnet Pi may have real economic value. Do not assume an order is paid unless RAFMARKET displays a server-verified payment status. Testnet Pi, when used in a separate test environment, has no monetary value.</p>
       <h2>3. Accounts and acceptable use</h2>
       <p>You must use an account you control, provide accurate information, protect your sign-in session, and not misuse the application, interfere with its operation, post unlawful or misleading listings, or attempt to defraud other users.</p>
       <h2>4. Listings and transactions</h2>
