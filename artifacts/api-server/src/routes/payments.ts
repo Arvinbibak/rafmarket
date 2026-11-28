@@ -77,7 +77,7 @@ router.get(
 );
 
 
-type PaymentMethod = "pi" | "irr";
+type PaymentMethod = "pi";
 
 const PI_API_BASE = "https://api.minepi.com/v2";
 
@@ -270,13 +270,9 @@ router.post(
       return;
     }
 
-    if (
-      method !== "pi" &&
-      method !== "irr"
-    ) {
+    if (method !== "pi") {
       res.status(400).json({
-        error:
-          "Payment method must be pi or irr",
+        error: "Mainnet supports Pi payments only",
       });
       return;
     }
