@@ -909,7 +909,7 @@ components:
       properties:
         paymentMethod:
           type: string
-          enum: [pi, irr]
+          enum: [pi]
         shippingAddress:
           type: string
         notes:
