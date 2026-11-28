@@ -135,7 +135,6 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
           <div className="flex gap-6 text-sm text-muted-foreground">
             <Link href="/terms" className="hover:text-foreground">Terms</Link>
             <Link href="/privacy" className="hover:text-foreground">Privacy</Link>
-            <a href="https://minepi.com" target="_blank" rel="noreferrer" className="hover:text-primary">Pi Network</a>
           </div>
         </div>
       </footer>
