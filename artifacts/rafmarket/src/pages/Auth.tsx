@@ -13,6 +13,24 @@ export default function Auth() {
   const completePayment = useCompletePayment();
   const { toast } = useToast();
   const [isSdkLoading, setIsSdkLoading] = useState(false);
+  const [isSdkReady, setIsSdkReady] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    const initializePiSdk = async () => {
+      try {
+        if (!window.Pi) throw new Error('Pi SDK not loaded');
+        await window.Pi.init({ version: '2.0', sandbox: false });
+        if (!cancelled) setIsSdkReady(true);
+      } catch (error) {
+        console.error('Pi SDK initialization failed:', error);
+        if (!cancelled) setAuthError('Pi SDK could not be initialized. Reopen RAFMARKET inside Pi Browser and try again.');
+      }
+    };
+    void initializePiSdk();
+    return () => { cancelled = true; };
+  }, []);
 
   useEffect(() => {
     if (user) {
@@ -22,13 +40,11 @@ export default function Auth() {
 
   const handlePiLogin = async () => {
     try {
+      setAuthError(null);
       setIsSdkLoading(true);
-      if (!window.Pi) {
-        throw new Error('Pi SDK not loaded');
+      if (!isSdkReady || !window.Pi) {
+        throw new Error('Pi SDK is not ready yet. Please wait a moment and try again.');
       }
-
-      // Initialize the Pi SDK for the isolated Pi Mainnet application.
-      await window.Pi.init({ version: '2.0', sandbox: false });
 
       // 1. Authenticate with Pi SDK and capture any interrupted payment.
       const scopes = ['username', 'payments'];
@@ -105,12 +121,14 @@ export default function Auth() {
       
     } catch (err) {
       console.error('Pi auth error:', err);
+      setAuthError(err instanceof Error ? err.message : 'Sign-in failed. Please try again.');
     } finally {
       setIsSdkLoading(false);
     }
   };
 
   const isLoading = isSdkLoading || authenticateWithPi.isPending;
+  const canConnect = isSdkReady && !isLoading;
 
   return (
     <div className="min-h-[100dvh] flex flex-col lg:flex-row bg-background">
@@ -147,19 +165,19 @@ export default function Auth() {
               size="lg" 
               className="w-full h-14 text-base font-medium bg-primary text-primary-foreground hover:bg-primary/90 rounded-none group"
               onClick={handlePiLogin}
-              disabled={isLoading}
+              disabled={!canConnect}
             >
               {isLoading ? (
                 <Loader2 className="w-5 h-5 mr-2 animate-spin" />
               ) : (
                 <ShieldCheck className="w-5 h-5 mr-2 group-hover:scale-110 transition-transform" />
               )}
-              {isLoading ? 'Connecting...' : 'Connect with Pi'}
+              {isLoading ? 'Connecting...' : isSdkReady ? 'Connect with Pi' : 'Preparing Pi...'}
             </Button>
             
-            {authenticateWithPi.isError && (
+            {(authError || authenticateWithPi.isError) && (
               <p className="text-sm text-destructive text-center">
-                Failed to authenticate. Please try again.
+                {authError || 'Failed to authenticate. Please try again.'}
               </p>
             )}
           </div>
