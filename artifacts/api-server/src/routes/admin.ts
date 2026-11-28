@@ -1,6 +1,6 @@
 import { Router, type IRouter } from "express";
 import { db, ordersTable, platformSettingsTable, productsTable, usersTable } from "@workspace/db";
-import { eq, sql, desc } from "drizzle-orm";
+import { eq, and, sql, desc } from "drizzle-orm";
 import { requireAuth, requireAdmin } from "../middlewares/auth.js";
 
 const router: IRouter = Router();
@@ -11,7 +11,7 @@ router.get("/admin/stats", requireAuth, requireAdmin, async (_req, res): Promise
     db.select({ count: sql<number>`count(*)::int` }).from(usersTable),
     db.select({ count: sql<number>`count(*)::int` }).from(productsTable),
     db.select({ count: sql<number>`count(*)::int` }).from(ordersTable),
-    db.select({ total: sql<number>`coalesce(sum(total::numeric), 0)::float` }).from(ordersTable).where(eq(ordersTable.status, "paid")),
+    db.select({ total: sql<number>`coalesce(sum(total::numeric), 0)::float` }).from(ordersTable).where(and(eq(ordersTable.status, "paid"), eq(ordersTable.currency, "Pi"))),
     db.select({ count: sql<number>`count(*)::int` }).from(ordersTable).where(eq(ordersTable.status, "pending")),
     db.select({ count: sql<number>`count(*)::int` }).from(productsTable).where(eq(productsTable.status, "active")),
     db.select().from(ordersTable).orderBy(desc(ordersTable.createdAt)).limit(5),
@@ -28,7 +28,9 @@ router.get("/admin/stats", requireAuth, requireAdmin, async (_req, res): Promise
       coalesce(sum(total::numeric), 0)::float as revenue,
       count(*)::int as orders
     FROM orders
-    WHERE created_at >= now() - interval '7 days'
+    WHERE status = 'paid'
+      AND currency = 'Pi'
+      AND created_at >= now() - interval '7 days'
     GROUP BY date
     ORDER BY date
   `);
