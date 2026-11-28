@@ -224,7 +224,7 @@ export interface Order {
 }
 
 export interface OrderInput {
-  paymentMethod: 'pi' | 'irr';
+  paymentMethod: 'pi';
   shippingAddress?: string;
   notes?: string;
 }
