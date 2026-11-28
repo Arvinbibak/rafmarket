@@ -81,22 +81,55 @@ router.post("/auth/pi", async (req, res): Promise<void> => {
       .where(eq(usersTable.piUid, piUser.uid));
 
     if (!user) {
-      authStage = "database_user_insert";
-      const [created] = await db
-        .insert(usersTable)
-        .values({
-          piUid: piUser.uid,
-          piUsername: piUser.username,
-          role: isConfiguredAdmin ? "admin" : "user",
-        })
-        .returning();
+      // A pre-existing account may have this Pi username but an older/different UID.
+      // Only the explicitly configured admin identity may be safely re-linked by username.
+      const [usernameMatch] = await db
+        .select()
+        .from(usersTable)
+        .where(eq(usersTable.piUsername, piUser.username));
 
-      user = created;
+      if (usernameMatch) {
+        if (!isConfiguredAdmin) {
+          res.status(409).json({
+            error: "This Pi username is already linked to another account. Contact support.",
+          });
+          return;
+        }
 
-      logger.info(
-        { userId: user.id },
-        "New user registered",
-      );
+        authStage = "database_user_relink";
+        const [relinked] = await db
+          .update(usersTable)
+          .set({
+            piUid: piUser.uid,
+            piUsername: piUser.username,
+            role: "admin",
+          })
+          .where(eq(usersTable.id, usernameMatch.id))
+          .returning();
+
+        user = relinked ?? usernameMatch;
+        logger.info(
+          { userId: user.id },
+          "Configured admin account linked to current Pi UID",
+        );
+      } else {
+        authStage = "database_user_insert";
+        const [created] = await db
+          .insert(usersTable)
+          .values({
+            piUid: piUser.uid,
+            piUsername: piUser.username,
+            role: isConfiguredAdmin ? "admin" : "user",
+          })
+          .returning();
+
+        user = created;
+
+        logger.info(
+          { userId: user.id },
+          "New user registered",
+        );
+      }
     } else {
       const userUpdates: Partial<typeof usersTable.$inferInsert> = {};
 
