@@ -18,6 +18,7 @@ router.post("/auth/pi", async (req, res): Promise<void> => {
     return;
   }
 
+  let authStage = "pi_api_request";
   try {
     const piResponse = await fetch(
       "https://api.minepi.com/v2/me",
@@ -28,6 +29,7 @@ router.post("/auth/pi", async (req, res): Promise<void> => {
       },
     );
 
+    authStage = "pi_api_response";
     const piStatus = Number(
       (piResponse as unknown as { status?: number }).status ?? 0,
     );
@@ -45,6 +47,7 @@ router.post("/auth/pi", async (req, res): Promise<void> => {
       return;
     }
 
+    authStage = "pi_user_response";
     const piJson = (piResponse as unknown as {
       json: () => Promise<unknown>;
     }).json;
@@ -64,6 +67,7 @@ router.post("/auth/pi", async (req, res): Promise<void> => {
       return;
     }
 
+    authStage = "database_user_lookup";
     const configuredAdminUid = process.env.ADMIN_PI_UID?.trim();
     const configuredAdminUsername = process.env.ADMIN_PI_USERNAME?.trim().toLowerCase();
     const isConfiguredAdmin =
@@ -77,6 +81,7 @@ router.post("/auth/pi", async (req, res): Promise<void> => {
       .where(eq(usersTable.piUid, piUser.uid));
 
     if (!user) {
+      authStage = "database_user_insert";
       const [created] = await db
         .insert(usersTable)
         .values({
@@ -113,6 +118,7 @@ router.post("/auth/pi", async (req, res): Promise<void> => {
       }
     }
 
+    authStage = "session_token_creation";
     const token = signToken({
       id: user.id,
       piUsername: user.piUsername,
@@ -133,7 +139,7 @@ router.post("/auth/pi", async (req, res): Promise<void> => {
     });
   } catch (err) {
     logger.error(
-      { err },
+      { stage: authStage, err },
       "Pi authentication error",
     );
 
