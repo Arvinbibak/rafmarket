@@ -38,7 +38,6 @@ type OrderStatus =
 
 const PAYMENT_METHODS = [
   "pi",
-  "irr",
 ] as const;
 
 type PaymentMethod =
@@ -417,12 +416,7 @@ router.post(
         return;
       }
 
-      if (
-        product.currency !==
-          "Pi" &&
-        product.currency !==
-          "IRR"
-      ) {
+      if (product.currency !== "Pi") {
         res.status(409).json({
           error:
             "Product has an unsupported currency",
@@ -490,21 +484,6 @@ router.post(
       res.status(409).json({
         error:
           "Pi payment requires Pi products",
-        paymentMethod:
-          method,
-        currency:
-          productCurrency,
-      });
-      return;
-    }
-
-    if (
-      method === "irr" &&
-      productCurrency !== "IRR"
-    ) {
-      res.status(409).json({
-        error:
-          "IRR payment requires IRR products",
         paymentMethod:
           method,
         currency:
