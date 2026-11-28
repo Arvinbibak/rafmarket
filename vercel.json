@@ -9,17 +9,27 @@
           "value": "^raf\\.pi$"
         }
       ],
-      "destination": "https://rafmarket-mainnet-api-arvinbibak.vercel.app/api/:path*"
+      "destination": "https://rafmarket-mainnet-api.vercel.app/api/:path*"
     },
     {
       "source": "/api/:path*",
       "has": [
         {
           "type": "host",
-          "value": "^(rafmarket-mainnet-preview-arvinbibak|rafmarket-mainnet-web-git-mainnet-arvinbibaks-projects|rafmarket-mainnet-web-arvinbibaks-projects|rafmarket-mainnet-web|rafmarket-mainnet-arvinbibak)\\.vercel\\.app$"
+          "value": "^(rafmarket-mainnet-preview-arvinbibak|rafmarket-mainnet-web-git-mainnet-arvinbibaks-projects)\\.vercel\\.app$"
         }
       ],
       "destination": "https://rafmarket-mainnet-api-preview-arvinbibak.vercel.app/api/:path*"
+    },
+    {
+      "source": "/api/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "^(rafmarket-mainnet-web|rafmarket-mainnet-arvinbibak|rafmarket-mainnet-web-arvinbibaks-projects)\\.vercel\\.app$"
+        }
+      ],
+      "destination": "https://rafmarket-mainnet-api.vercel.app/api/:path*"
     },
     {
       "source": "/(.*)",
