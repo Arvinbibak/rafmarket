@@ -7,6 +7,8 @@ const app: Express = express();
 
 const defaultOrigins = [
   "https://rafmarket-mainnet-web.vercel.app",
+  "https://rafmarket-mainnet-preview-arvinbibak.vercel.app",
+  "https://rafmarket-mainnet-web-git-mainnet-arvinbibaks-projects.vercel.app",
   "https://rafmarket5937.pinet.com",
   "https://raf.pi",
 ];
