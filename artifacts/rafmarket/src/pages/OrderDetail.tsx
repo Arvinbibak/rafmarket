@@ -29,7 +29,7 @@ export default function OrderDetail() {
     setPackageMessage('');
     try {
       const response = await fetch(`/api/seller-orders/${sellerOrderId}/${action}`, {
-        credentials: 'include',
+        credentials: 'same-origin',
         method: 'POST',
         headers: {
           ...(action === 'dispute' ? { 'Content-Type': 'application/json' } : {}),
