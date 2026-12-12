@@ -19,12 +19,6 @@ export default function OrderDetail() {
   });
 
   const packageAction = async (sellerOrderId: number, action: 'confirm-delivery' | 'dispute') => {
-    const token = localStorage.getItem('raf_token');
-    if (!token) {
-      setPackageMessage('Please sign in again to manage this package.');
-      return;
-    }
-
     const reason = disputeReasons[sellerOrderId]?.trim() ?? '';
     if (action === 'dispute' && reason.length < 10) {
       setPackageMessage('Please explain the problem in at least 10 characters.');
@@ -35,9 +29,9 @@ export default function OrderDetail() {
     setPackageMessage('');
     try {
       const response = await fetch(`/api/seller-orders/${sellerOrderId}/${action}`, {
+        credentials: 'include',
         method: 'POST',
         headers: {
-          Authorization: `Bearer ${token}`,
           ...(action === 'dispute' ? { 'Content-Type': 'application/json' } : {}),
         },
         ...(action === 'dispute' ? { body: JSON.stringify({ reason }) } : {}),
