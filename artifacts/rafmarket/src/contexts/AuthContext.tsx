@@ -34,7 +34,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const logout = () => {
     void fetch('/api/auth/logout', {
       method: 'POST',
-      credentials: 'include',
+      credentials: 'same-origin',
     }).catch(() => undefined);
     setHasSession(false);
     queryClient.setQueryData(getGetMeQueryKey(), null);
