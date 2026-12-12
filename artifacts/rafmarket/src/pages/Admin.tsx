@@ -38,7 +38,7 @@ export default function Admin() {
     if (user?.role !== 'admin') return;
 
     fetch('/api/admin/commission', {
-        credentials: 'include',
+        credentials: 'same-origin',
     })
       .then(async (response) => {
         if (!response.ok) throw new Error('Could not load commission settings.');
@@ -54,7 +54,7 @@ export default function Admin() {
   useEffect(() => {
     if (user?.role !== 'admin') return;
     fetch('/api/admin/seller-orders?status=disputed', {
-        credentials: 'include',
+        credentials: 'same-origin',
     })
       .then(async (response) => {
         if (!response.ok) throw new Error('Could not load disputes.');
@@ -71,7 +71,7 @@ export default function Admin() {
     setPiConnectionMessage('');
     try {
       const response = await fetch('/api/payments/pi/connection-check', {
-        credentials: 'include',
+        credentials: 'same-origin',
       });
       const data = await response.json();
       if (!response.ok || !data.connected) {
@@ -90,7 +90,7 @@ export default function Admin() {
     setDisputeMessage('');
     try {
       const response = await fetch(`/api/admin/seller-orders/${id}/dispute`, {
-        credentials: 'include',
+        credentials: 'same-origin',
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
@@ -119,7 +119,7 @@ export default function Admin() {
     setCommissionMessage('');
     try {
       const response = await fetch('/api/admin/commission', {
-        credentials: 'include',
+        credentials: 'same-origin',
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
