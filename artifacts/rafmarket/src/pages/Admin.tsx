@@ -37,15 +37,9 @@ export default function Admin() {
   useEffect(() => {
     if (user?.role !== 'admin') return;
 
-    const token = localStorage.getItem('raf_token');
-    if (!token) {
-      setCommissionMessage('Admin session not found. Please sign in again.');
-      setCommissionLoading(false);
-      return;
-    }
-
     fetch('/api/admin/commission', {
-      headers: { Authorization: `Bearer ${token}` },
+        credentials: 'include',
+      credentials: 'include',
     })
       .then(async (response) => {
         if (!response.ok) throw new Error('Could not load commission settings.');
@@ -60,14 +54,9 @@ export default function Admin() {
 
   useEffect(() => {
     if (user?.role !== 'admin') return;
-    const token = localStorage.getItem('raf_token');
-    if (!token) {
-      setDisputesLoading(false);
-      return;
-    }
-
     fetch('/api/admin/seller-orders?status=disputed', {
-      headers: { Authorization: `Bearer ${token}` },
+        credentials: 'include',
+      credentials: 'include',
     })
       .then(async (response) => {
         if (!response.ok) throw new Error('Could not load disputes.');
@@ -80,17 +69,12 @@ export default function Admin() {
 
 
   const checkPiConnection = async () => {
-    const token = localStorage.getItem('raf_token');
-    if (!token) {
-      setPiConnectionMessage('Admin session not found. Please sign in again.');
-      return;
-    }
-
     setPiConnectionLoading(true);
     setPiConnectionMessage('');
     try {
       const response = await fetch('/api/payments/pi/connection-check', {
-        headers: { Authorization: `Bearer ${token}` },
+        credentials: 'include',
+        credentials: 'include',
       });
       const data = await response.json();
       if (!response.ok || !data.connected) {
@@ -105,20 +89,14 @@ export default function Admin() {
   };
 
   const resolveDispute = async (id: number, resolution: 'release_to_seller' | 'refund_to_buyer') => {
-    const token = localStorage.getItem('raf_token');
-    if (!token) {
-      setDisputeMessage('Admin session not found. Please sign in again.');
-      return;
-    }
-
     setDisputeActionId(id);
     setDisputeMessage('');
     try {
       const response = await fetch(`/api/admin/seller-orders/${id}/dispute`, {
+        credentials: 'include',
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({ resolution }),
       });
@@ -140,20 +118,14 @@ export default function Admin() {
       return;
     }
 
-    const token = localStorage.getItem('raf_token');
-    if (!token) {
-      setCommissionMessage('Admin session not found. Please sign in again.');
-      return;
-    }
-
     setCommissionSaving(true);
     setCommissionMessage('');
     try {
       const response = await fetch('/api/admin/commission', {
+        credentials: 'include',
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({ commissionPercent: value }),
       });
