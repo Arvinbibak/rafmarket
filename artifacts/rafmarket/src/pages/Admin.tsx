@@ -39,7 +39,6 @@ export default function Admin() {
 
     fetch('/api/admin/commission', {
         credentials: 'include',
-      credentials: 'include',
     })
       .then(async (response) => {
         if (!response.ok) throw new Error('Could not load commission settings.');
@@ -56,7 +55,6 @@ export default function Admin() {
     if (user?.role !== 'admin') return;
     fetch('/api/admin/seller-orders?status=disputed', {
         credentials: 'include',
-      credentials: 'include',
     })
       .then(async (response) => {
         if (!response.ok) throw new Error('Could not load disputes.');
@@ -73,7 +71,6 @@ export default function Admin() {
     setPiConnectionMessage('');
     try {
       const response = await fetch('/api/payments/pi/connection-check', {
-        credentials: 'include',
         credentials: 'include',
       });
       const data = await response.json();
