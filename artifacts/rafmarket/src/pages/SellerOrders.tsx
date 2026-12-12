@@ -39,7 +39,6 @@ export default function SellerOrders() {
     try {
       const response = await fetch('/api/seller/orders', {
         credentials: 'include',
-        credentials: 'include',
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Could not load seller orders.');
