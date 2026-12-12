@@ -151,7 +151,6 @@ router.post("/auth/pi", async (req, res): Promise<void> => {
         role: user.role,
         createdAt: user.createdAt,
       },
-      token,
     });
   } catch (err) {
     logger.error(
