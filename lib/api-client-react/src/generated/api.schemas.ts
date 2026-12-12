@@ -36,7 +36,6 @@ export interface User {
 
 export interface AuthResult {
   user: User;
-  token: string;
 }
 
 export interface Category {
