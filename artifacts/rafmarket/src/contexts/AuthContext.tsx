@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import React, { createContext, useContext, useState, ReactNode } from 'react';
 import { User, useGetMe, getGetMeQueryKey } from '@workspace/api-client-react';
 import { useQueryClient } from '@tanstack/react-query';
 
@@ -17,7 +17,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [hasSession, setHasSession] = useState(true);
   const queryClient = useQueryClient();
 
-  const { data: user, isLoading: isUserLoading, error } = useGetMe({
+  const { data: user, isLoading: isUserLoading } = useGetMe({
     query: {
       enabled: hasSession,
       queryKey: getGetMeQueryKey(),
@@ -39,10 +39,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setHasSession(false);
     queryClient.setQueryData(getGetMeQueryKey(), null);
   };
-
-  useEffect(() => {
-    if (error) logout();
-  }, [error]);
 
   return (
     <AuthContext.Provider value={{ user: user || null, isLoading: hasSession && isUserLoading, login, logout }}>
