@@ -110,7 +110,7 @@ export default function Auth() {
       });
 
       // 3. Login locally before calling the authenticated payment endpoint.
-      login(authResult.token, authResult.user);
+      login(authResult.user);
       sessionReady = true;
 
       if (pendingPayment) {
