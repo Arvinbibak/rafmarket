@@ -5,7 +5,7 @@ import { useQueryClient } from '@tanstack/react-query';
 interface AuthContextType {
   user: User | null;
   isLoading: boolean;
-  login: (token: string, user: User) => void;
+  login: (user: User) => void;
   logout: () => void;
 }
 
@@ -25,7 +25,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   });
 
-  const login = (_token: string, newUser: User) => {
+  const login = (newUser: User) => {
     // The server has already set the HttpOnly cookie on the login response.
     setHasSession(true);
     queryClient.setQueryData(getGetMeQueryKey(), newUser);
