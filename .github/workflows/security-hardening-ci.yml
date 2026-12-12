@@ -33,8 +33,11 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Typecheck workspace
-        run: pnpm run typecheck
+      - name: Typecheck API
+        run: pnpm --filter @workspace/api-server run typecheck
+
+      - name: Typecheck web
+        run: pnpm --filter @workspace/rafmarket run typecheck
 
       - name: Build API
         run: pnpm --filter @workspace/api-server run build
