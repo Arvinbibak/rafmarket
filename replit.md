@@ -16,7 +16,7 @@ A premium Pi Network marketplace where Pi holders discover, buy, and sell goods 
 - pnpm workspaces, Node.js 24, TypeScript 5.9
 - **Frontend:** React + Vite, TanStack Query, wouter, Tailwind CSS, shadcn/ui, Recharts, Framer Motion
 - **Backend:** Express 5, Drizzle ORM + PostgreSQL
-- **Auth:** Pi Network SDK (`window.Pi.authenticate`) + JWT (`SESSION_SECRET`)
+- **Auth:** Pi Network SDK (`window.Pi.authenticate`) + environment-scoped JWT sessions in HttpOnly cookies (`SESSION_SECRET`, issuer/audience tied to `VERCEL_ENV`)
 - **Payments:** Pi Network SDK (`window.Pi.createPayment`) with server-side approval/completion
 - **Validation:** Zod (via Orval codegen from OpenAPI spec)
 - **Build:** esbuild (API), Vite (frontend)
@@ -34,7 +34,7 @@ A premium Pi Network marketplace where Pi holders discover, buy, and sell goods 
 ## Architecture decisions
 
 - **PostgreSQL over MongoDB:** Replit provides a pre-configured PostgreSQL database with automatic schema migration on publish; Drizzle ORM provides type-safe queries. MongoDB was requested but PostgreSQL delivers the same data model with zero additional setup.
-- **JWT auth stored in localStorage as `raf_token`:** Pi SDK returns an `accessToken`; the server verifies it with the Pi Network API (`api.minepi.com/v2/me`), creates/upserts the user, and returns our own JWT. The frontend uses `setAuthTokenGetter` from the api-client-react custom-fetch to attach it on every request.
+- **Web sessions use HttpOnly cookies:** Pi SDK returns an `accessToken`; the server verifies it with the Pi Network API (`api.minepi.com/v2/me`), creates/upserts the user, and sets a short-lived, environment-scoped JWT cookie. The browser never stores the session JWT in localStorage or receives it in the login response. API requests send same-origin cookies; mobile clients may use the separate bearer-token getter where needed.
 - **Pi payment flow:** Cart → `createOrder` → `window.Pi.createPayment` → `initiatePayment` (server approval) → `completePayment` (server completion with txid) → order status updated to `paid`.
 - **Admin role guard:** `/admin` route is protected both at the frontend (redirect) and backend (`requireAdmin` middleware). Set `role = 'admin'` in the users table directly to promote a user.
 - **Numeric prices as strings in DB:** Drizzle's `numeric` type returns strings from PostgreSQL; routes call `parseFloat()` before sending to clients.
