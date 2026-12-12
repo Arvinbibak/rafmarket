@@ -12,37 +12,40 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [token, setToken] = useState<string | null>(localStorage.getItem('raf_token'));
+  // The HttpOnly cookie is intentionally inaccessible to JavaScript.
+  // Validate it with /auth/me on initial load instead of reading localStorage.
+  const [hasSession, setHasSession] = useState(true);
   const queryClient = useQueryClient();
-  
+
   const { data: user, isLoading: isUserLoading, error } = useGetMe({
     query: {
-      enabled: !!token,
+      enabled: hasSession,
       queryKey: getGetMeQueryKey(),
       retry: false,
     }
   });
 
-  const login = (newToken: string, newUser: User) => {
-    localStorage.setItem('raf_token', newToken);
-    setToken(newToken);
+  const login = (_token: string, newUser: User) => {
+    // The server has already set the HttpOnly cookie on the login response.
+    setHasSession(true);
     queryClient.setQueryData(getGetMeQueryKey(), newUser);
   };
 
   const logout = () => {
-    localStorage.removeItem('raf_token');
-    setToken(null);
+    void fetch('/api/auth/logout', {
+      method: 'POST',
+      credentials: 'include',
+    }).catch(() => undefined);
+    setHasSession(false);
     queryClient.setQueryData(getGetMeQueryKey(), null);
   };
 
   useEffect(() => {
-    if (error) {
-      logout();
-    }
+    if (error) logout();
   }, [error]);
 
   return (
-    <AuthContext.Provider value={{ user: user || null, isLoading: token ? isUserLoading : false, login, logout }}>
+    <AuthContext.Provider value={{ user: user || null, isLoading: hasSession && isUserLoading, login, logout }}>
       {children}
     </AuthContext.Provider>
   );
