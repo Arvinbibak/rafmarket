@@ -38,7 +38,7 @@ export default function SellerOrders() {
   const loadOrders = useCallback(async () => {
     try {
       const response = await fetch('/api/seller/orders', {
-        credentials: 'include',
+        credentials: 'same-origin',
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Could not load seller orders.');
@@ -79,7 +79,7 @@ export default function SellerOrders() {
     setMessage('');
     try {
       const response = await fetch(`/api/seller/orders/${order.id}/ship`, {
-        credentials: 'include',
+        credentials: 'same-origin',
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
