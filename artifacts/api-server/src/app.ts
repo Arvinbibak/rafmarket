@@ -5,15 +5,27 @@ import router from "./routes/index.js";
 
 const app: Express = express();
 
-const defaultOrigins = [
-  "https://rafmarket-mainnet-web.vercel.app",
-  "https://rafmarket-mainnet-preview-arvinbibak.vercel.app",
-  "https://rafmarket-mainnet-web-git-mainnet-arvinbibaks-projects.vercel.app",
-  "https://rafmarket5937.pinet.com",
-  "https://raf.pi",
-];
+const appEnvironment =
+  process.env.VERCEL_ENV ??
+  (process.env.NODE_ENV === "production" ? "production" : "development");
+
+const environmentDefaultOrigins =
+  appEnvironment === "production"
+    ? [
+        "https://rafmarket-mainnet-web.vercel.app",
+        "https://rafmarket5937.pinet.com",
+        "https://raf.pi",
+      ]
+    : appEnvironment === "preview"
+      ? [
+          "https://rafmarket-mainnet-preview-arvinbibak.vercel.app",
+          "https://rafmarket-mainnet-web-git-mainnet-arvinbibaks-projects.vercel.app",
+          "https://rafmarket-mainnet-web-git-security-c9b1dd-arvinbibaks-projects.vercel.app",
+        ]
+      : ["http://localhost:5173", "http://127.0.0.1:5173"];
+
 const allowedOrigins = new Set([
-  ...defaultOrigins,
+  ...environmentDefaultOrigins,
   ...(process.env.CORS_ALLOWED_ORIGINS ?? "")
     .split(",")
     .map((origin) => origin.trim())
