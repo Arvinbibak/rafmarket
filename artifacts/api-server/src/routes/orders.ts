@@ -806,6 +806,15 @@ router.patch(
       return;
     }
 
+    // Admins may manage fulfillment after verified payment, but may not
+    // manufacture payment success or bypass the Pi-verified cancellation flow.
+    if (status === "paid" || status === "cancelled" || status === "pending") {
+      res.status(409).json({
+        error: "This status can only be set by the verified checkout/payment flow",
+      });
+      return;
+    }
+
     const update:
       Partial<
         typeof ordersTable.$inferInsert
@@ -825,19 +834,26 @@ router.patch(
       await db
         .update(ordersTable)
         .set(update)
-        .where(
-          eq(
-            ordersTable.id,
-            id,
-          ),
-        )
+        .where(and(
+          eq(ordersTable.id, id),
+          eq(ordersTable.status, "paid"),
+        ))
         .returning();
 
     if (!order) {
-      res.status(404).json({
-        error:
-          "Order not found",
-      });
+      const [existing] = await db
+        .select({ id: ordersTable.id, status: ordersTable.status })
+        .from(ordersTable)
+        .where(eq(ordersTable.id, id));
+
+      if (!existing) {
+        res.status(404).json({ error: "Order not found" });
+      } else {
+        res.status(409).json({
+          error: "Only paid orders can move to fulfillment statuses; payment and cancellation are handled by verified flows",
+          currentStatus: existing.status,
+        });
+      }
       return;
     }
 
