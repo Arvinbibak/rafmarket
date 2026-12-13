@@ -889,8 +889,42 @@ router.post(
       }
 
       const paidAt = new Date();
-      await db.transaction(async (tx) => {
-        await tx.update(paymentsTable)
+      const commitResult = await db.transaction(async (tx) => {
+        // The order row is the serialization point shared with cancellation.
+        // Exactly one of payment completion or cancellation may move it from pending.
+        const [paidOrder] = await tx.update(ordersTable)
+          .set({
+            status: "paid",
+            piPaymentId: sdkPaymentId,
+            piTxid: verifiedTxid,
+          })
+          .where(and(
+            eq(ordersTable.id, order.id),
+            eq(ordersTable.userId, req.user!.id),
+            eq(ordersTable.status, "pending"),
+          ))
+          .returning({ id: ordersTable.id });
+
+        if (!paidOrder) {
+          // Pi has confirmed the external payment, but the local order is no longer
+          // pending (for example, cancellation won the race). Preserve this for review.
+          await tx.update(paymentsTable)
+            .set({
+              status: "payment_review",
+              providerPaymentId: sdkPaymentId,
+              providerReference: verifiedTxid,
+              paidAt,
+            })
+            .where(and(
+              eq(paymentsTable.id, payment.id),
+              eq(paymentsTable.userId, req.user!.id),
+              eq(paymentsTable.orderId, order.id),
+              sql`${paymentsTable.status} <> 'paid'`,
+            ));
+          return false;
+        }
+
+        const [paidPayment] = await tx.update(paymentsTable)
           .set({
             status: "paid",
             providerPaymentId: sdkPaymentId,
@@ -901,23 +935,32 @@ router.post(
             eq(paymentsTable.id, payment.id),
             eq(paymentsTable.userId, req.user!.id),
             eq(paymentsTable.orderId, order.id),
-          ));
+            sql`${paymentsTable.status} IN ('pending', 'approved')`,
+          ))
+          .returning({ id: paymentsTable.id });
 
-        await tx.update(ordersTable)
-          .set({
-            status: "paid",
-            piPaymentId: sdkPaymentId,
-            piTxid: verifiedTxid,
-          })
-          .where(and(
-            eq(ordersTable.id, order.id),
-            eq(ordersTable.userId, req.user!.id),
-          ));
+        if (!paidPayment) {
+          throw new Error("PAYMENT_STATE_CHANGED_DURING_COMPLETION");
+        }
 
         await tx.update(sellerOrdersTable)
           .set({ status: "paid" })
           .where(eq(sellerOrdersTable.orderId, order.id));
+        return true;
       });
+
+      if (!commitResult) {
+        logger.error(
+          { paymentId: payment.id, piPaymentId: sdkPaymentId, txid: verifiedTxid, orderId: order.id },
+          "Pi payment completed externally but local order state changed; manual review required",
+        );
+        res.status(409).json({
+          error: "Pi confirms payment, but the order changed before local completion. Payment requires manual review.",
+          status: "payment_review",
+          orderId: order.id,
+        });
+        return;
+      }
 
       logger.info(
         { paymentId: payment.id, piPaymentId: sdkPaymentId, txid: verifiedTxid, orderId: order.id },
@@ -1053,7 +1096,9 @@ router.post(
           await tx.update(productsTable)
             .set({
               stock: sql`${productsTable.stock} + ${item.quantity}`,
-              status: "active",
+              // Restore availability only for products still marked sold_out.
+              // Preserve an inactive status if the seller disabled the product meanwhile.
+              status: sql`CASE WHEN ${productsTable.status} = 'sold_out' THEN 'active' ELSE ${productsTable.status} END`,
             })
             .where(eq(productsTable.id, item.productId));
         }
