@@ -16,7 +16,17 @@
       "has": [
         {
           "type": "host",
-          "value": "^(rafmarket-mainnet-preview-arvinbibak|rafmarket-mainnet-web-git-mainnet-arvinbibaks-projects|rafmarket-mainnet-web-git-security-c9b1dd-arvinbibaks-projects)\\.vercel\\.app$"
+          "value": "^(rafmarket-mainnet-preview-arvinbibak|rafmarket-mainnet-web-git-mainnet-arvinbibaks-projects)\\.vercel\\.app$"
+        }
+      ],
+      "destination": "https://rafmarket-mainnet-api-preview-arvinbibak.vercel.app/api/:path*"
+    },
+    {
+      "source": "/api/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "^rafmarket-mainnet-web-git-security-c9b1dd-arvinbibaks-projects\\.vercel\\.app$"
         }
       ],
       "destination": "https://rafmarket-mainnet-api-git-security-eec79e-arvinbibaks-projects.vercel.app/api/:path*"
