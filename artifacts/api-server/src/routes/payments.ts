@@ -1017,12 +1017,28 @@ router.post(
     }
 
     if (order.status === "cancelled") {
-      res.json({ success: true, status: "cancelled", orderId: order.id, idempotent: true });
+      if (order.piPaymentId === cleanPiPaymentId) {
+        res.json({ success: true, status: "cancelled", orderId: order.id, idempotent: true });
+      } else {
+        res.status(409).json({ error: "Order is already cancelled with a different or unrecorded Pi payment ID" });
+      }
       return;
     }
 
-    if (order.status === "paid" || order.status !== "pending") {
+    if (order.status !== "pending") {
       res.status(409).json({ error: "Only unpaid pending orders can be cancelled" });
+      return;
+    }
+
+    const [localPayment] = await db.select().from(paymentsTable).where(and(
+      eq(paymentsTable.providerPaymentId, cleanPiPaymentId),
+      eq(paymentsTable.userId, req.user!.id),
+      eq(paymentsTable.orderId, order.id),
+      eq(paymentsTable.method, "pi"),
+    ));
+
+    if (!localPayment || !["pending", "approved"].includes(localPayment.status)) {
+      res.status(409).json({ error: "Matching pending Pi payment record was not found for this order" });
       return;
     }
 
@@ -1065,7 +1081,7 @@ router.post(
 
       await db.transaction(async (tx) => {
         const [cancelledOrder] = await tx.update(ordersTable)
-          .set({ status: "cancelled" })
+          .set({ status: "cancelled", piPaymentId: cleanPiPaymentId })
           .where(and(
             eq(ordersTable.id, order.id),
             eq(ordersTable.userId, req.user!.id),
