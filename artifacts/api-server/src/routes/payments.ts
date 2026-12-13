@@ -625,10 +625,21 @@ router.post(
         return;
       }
 
-      await db
+      const [approvedRecord] = await db
         .update(paymentsTable)
         .set({ status: "approved", providerPaymentId: cleanPiPaymentId })
-        .where(eq(paymentsTable.id, payment.id));
+        .where(and(
+          eq(paymentsTable.id, payment.id),
+          eq(paymentsTable.userId, req.user!.id),
+          eq(paymentsTable.orderId, order.id),
+          sql`${paymentsTable.status} IN ('pending', 'approved')`,
+        ))
+        .returning({ id: paymentsTable.id });
+
+      if (!approvedRecord) {
+        res.status(409).json({ error: "Payment state changed before Pi approval could be recorded" });
+        return;
+      }
 
       logger.info(
         { paymentId: payment.id, piPaymentId: cleanPiPaymentId, orderId: order.id },
@@ -815,7 +826,12 @@ router.post(
       if (piStatus?.cancelled || piStatus?.user_cancelled) {
         await db.update(paymentsTable)
           .set({ status: "cancelled" })
-          .where(eq(paymentsTable.id, payment.id));
+          .where(and(
+            eq(paymentsTable.id, payment.id),
+            eq(paymentsTable.userId, req.user!.id),
+            eq(paymentsTable.orderId, order.id),
+            sql`${paymentsTable.status} IN ('pending', 'approved')`,
+          ));
         res.status(409).json({ error: "Pi payment was cancelled" });
         return;
       }
