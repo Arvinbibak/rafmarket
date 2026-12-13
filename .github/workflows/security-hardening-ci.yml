@@ -34,12 +34,15 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       # @workspace/db exposes compiled declarations from lib/db/dist.
-      # Build it before API typechecking so TypeScript can resolve the workspace package.
       - name: Build database workspace
         run: pnpm --filter @workspace/db run build
 
       - name: Typecheck API
         run: pnpm --filter @workspace/api-server run typecheck
+
+      # The web app references this composite TS project and needs its declarations.
+      - name: Build API client workspace
+        run: pnpm exec tsc --build lib/api-client-react
 
       - name: Typecheck web
         run: pnpm --filter @workspace/rafmarket run typecheck
