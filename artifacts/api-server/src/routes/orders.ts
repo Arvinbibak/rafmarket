@@ -830,13 +830,20 @@ router.patch(
         notes.trim();
     }
 
+    const allowedPreviousStatuses: OrderStatus[] =
+      status === "processing"
+        ? ["paid"]
+        : status === "shipped"
+          ? ["paid", "processing"]
+          : ["paid", "processing", "shipped"];
+
     const [order] =
       await db
         .update(ordersTable)
         .set(update)
         .where(and(
           eq(ordersTable.id, id),
-          eq(ordersTable.status, "paid"),
+          inArray(ordersTable.status, allowedPreviousStatuses),
         ))
         .returning();
 
