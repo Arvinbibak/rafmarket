@@ -241,7 +241,7 @@ router.post(
     const method =
       paymentMethod as PaymentMethod;
 
-    if (method === "pi" && !process.env.PI_API_KEY) {
+    if (method === "pi" && !(process.env.PI_API_KEY || process.env.PI_NETWORK_API_KEY)) {
       res.status(503).json({
         error: "Pi payments are not configured on the server yet",
       });
