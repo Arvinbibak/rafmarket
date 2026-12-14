@@ -83,6 +83,14 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
                       <p className="text-xs leading-none text-muted-foreground font-mono">
                         @{user.piUsername}
                       </p>
+                      {user.piUid && (
+                        <div className="pt-2">
+                          <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Verified Pi UID</p>
+                          <p className="mt-1 text-xs font-mono text-foreground select-all break-all" title="Select to copy your verified Pi UID">
+                            {user.piUid}
+                          </p>
+                        </div>
+                      )}
                     </div>
                   </DropdownMenuLabel>
                   <DropdownMenuSeparator />
