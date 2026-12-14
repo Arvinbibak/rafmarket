@@ -92,7 +92,9 @@ export default function Auth() {
 
       // Pi may report an interrupted payment during authentication.
       // Capture it for explicit user review; never complete it automatically on login.
+      let foundIncompletePayment: any = null;
       const onIncompletePaymentFound = (payment: any) => {
+        foundIncompletePayment = payment;
         setPendingPayment(payment);
       };
 
@@ -106,7 +108,9 @@ export default function Auth() {
       });
 
       login(authResult.user);
-      setLocation('/');
+      // Keep the user on this screen when Pi reported an interrupted payment,
+      // so the explicit recovery review is not lost during navigation.
+      if (!foundIncompletePayment) setLocation('/');
     } catch (err) {
       console.error('Pi auth error:', err);
       setAuthError(err instanceof Error ? err.message : 'Sign-in failed. Please try again.');
