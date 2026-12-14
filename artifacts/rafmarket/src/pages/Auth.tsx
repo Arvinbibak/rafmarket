@@ -21,7 +21,7 @@ export default function Auth() {
     const initializePiSdk = async () => {
       try {
         if (!window.Pi) throw new Error('Pi SDK not loaded');
-        await window.Pi.init({ version: '2.0', sandbox: false });
+        await window.Pi.init({ version: '2.0', sandbox: true });
         if (!cancelled) setIsSdkReady(true);
       } catch (error) {
         console.error('Pi SDK initialization failed:', error);
