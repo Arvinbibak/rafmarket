@@ -1125,10 +1125,23 @@ router.post(
           eq(paymentsTable.orderId, order.id),
         ));
 
-        if (payment && payment.status !== "paid") {
-          await tx.update(paymentsTable)
-            .set({ status: "cancelled" })
-            .where(eq(paymentsTable.id, payment.id));
+        if (!payment || !["pending", "approved"].includes(payment.status)) {
+          throw new Error("Payment state changed before cancellation could be committed");
+        }
+
+        const [cancelledPayment] = await tx.update(paymentsTable)
+          .set({ status: "cancelled" })
+          .where(and(
+            eq(paymentsTable.id, payment.id),
+            eq(paymentsTable.userId, req.user!.id),
+            eq(paymentsTable.orderId, order.id),
+            eq(paymentsTable.providerPaymentId, cleanPiPaymentId),
+            sql`${paymentsTable.status} IN ('pending', 'approved')`,
+          ))
+          .returning({ id: paymentsTable.id });
+
+        if (!cancelledPayment) {
+          throw new Error("Payment state changed before cancellation could be committed");
         }
 
         for (const item of order.items ?? []) {
