@@ -550,6 +550,10 @@ router.post(
     let order: typeof ordersTable.$inferSelect | null;
     try {
       order = await db.transaction(async (tx) => {
+        // Share the per-user advisory lock with every cart mutation. This makes
+        // checkout atomic with add/edit/remove/clear operations across API instances.
+        await tx.execute(sql`SELECT pg_advisory_xact_lock(0, ${req.user!.id})`);
+
         // Claim the cart snapshot inside this transaction so two concurrent checkout
         // requests cannot create duplicate orders from the same cart.
         const claimedCart = await tx
