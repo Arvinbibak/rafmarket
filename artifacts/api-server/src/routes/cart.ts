@@ -29,7 +29,12 @@ router.get("/cart", requireAuth, async (req, res): Promise<void> => {
 
 // DELETE /cart
 router.delete("/cart", requireAuth, async (req, res): Promise<void> => {
-  await db.delete(cartItemsTable).where(eq(cartItemsTable.userId, req.user!.id));
+  await db.transaction(async (tx) => {
+    // Use the same per-user lock as add/edit/remove so clearing the cart
+    // cannot race with a concurrent item mutation.
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(0, ${req.user!.id})`);
+    await tx.delete(cartItemsTable).where(eq(cartItemsTable.userId, req.user!.id));
+  });
   res.sendStatus(204);
 });
 
@@ -44,7 +49,7 @@ router.post("/cart/items", requireAuth, async (req, res): Promise<void> => {
   await db.transaction(async (tx) => {
     // Serialize additions for this user/product pair across API instances.
     // The transaction-scoped lock is released automatically on commit/rollback.
-    await tx.execute(sql`SELECT pg_advisory_xact_lock(${req.user!.id}, ${productId})`);
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(0, ${req.user!.id})`);
 
     const [product] = await tx.select().from(productsTable).where(eq(productsTable.id, productId!));
     if (!product) {
@@ -104,7 +109,7 @@ router.patch("/cart/items/:productId", requireAuth, async (req, res): Promise<vo
   }
 
   await db.transaction(async (tx) => {
-    await tx.execute(sql`SELECT pg_advisory_xact_lock(${req.user!.id}, ${productId})`);
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(0, ${req.user!.id})`);
     const existingItems = await tx.select().from(cartItemsTable).where(
       and(eq(cartItemsTable.userId, req.user!.id), eq(cartItemsTable.productId, productId))
     );
@@ -131,9 +136,12 @@ router.delete("/cart/items/:productId", requireAuth, async (req, res): Promise<v
     return;
   }
 
-  await db.delete(cartItemsTable).where(
-    and(eq(cartItemsTable.userId, req.user!.id), eq(cartItemsTable.productId, productId))
-  );
+  await db.transaction(async (tx) => {
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(0, ${req.user!.id})`);
+    await tx.delete(cartItemsTable).where(
+      and(eq(cartItemsTable.userId, req.user!.id), eq(cartItemsTable.productId, productId))
+    );
+  });
   const items = await db.select().from(cartItemsTable).where(eq(cartItemsTable.userId, req.user!.id));
   res.json(buildCartResponse(items));
 });
