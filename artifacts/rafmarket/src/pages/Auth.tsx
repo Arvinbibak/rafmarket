@@ -33,10 +33,10 @@ export default function Auth() {
   }, []);
 
   useEffect(() => {
-    if (user) {
+    if (user && !pendingPayment) {
       setLocation('/');
     }
-  }, [user, setLocation]);
+  }, [user, pendingPayment, setLocation]);
 
   const [pendingPayment, setPendingPayment] = useState<any>(null);
   const [isRecoveringPayment, setIsRecoveringPayment] = useState(false);
