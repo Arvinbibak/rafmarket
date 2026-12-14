@@ -47,7 +47,7 @@ router.post("/cart/items", requireAuth, async (req, res): Promise<void> => {
   }
 
   await db.transaction(async (tx) => {
-    // Serialize additions for this user/product pair across API instances.
+    // Serialize every cart mutation for this user across API instances.
     // The transaction-scoped lock is released automatically on commit/rollback.
     await tx.execute(sql`SELECT pg_advisory_xact_lock(0, ${req.user!.id})`);
 
