@@ -32,14 +32,14 @@ export default function Auth() {
     return () => { cancelled = true; };
   }, []);
 
+  const [pendingPayment, setPendingPayment] = useState<any>(null);
+  const [isRecoveringPayment, setIsRecoveringPayment] = useState(false);
+
   useEffect(() => {
     if (user && !pendingPayment) {
       setLocation('/');
     }
   }, [user, pendingPayment, setLocation]);
-
-  const [pendingPayment, setPendingPayment] = useState<any>(null);
-  const [isRecoveringPayment, setIsRecoveringPayment] = useState(false);
 
   const handleRecoverIncompletePayment = async () => {
     if (!pendingPayment || isRecoveringPayment) return;
