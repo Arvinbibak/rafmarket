@@ -1,6 +1,6 @@
 import { Router, type IRouter } from "express";
 import { db, cartItemsTable, productsTable } from "@workspace/db";
-import { eq, and } from "drizzle-orm";
+import { eq, and, sql } from "drizzle-orm";
 import { requireAuth } from "../middlewares/auth.js";
 
 const router: IRouter = Router();
@@ -36,37 +36,59 @@ router.delete("/cart", requireAuth, async (req, res): Promise<void> => {
 // POST /cart/items
 router.post("/cart/items", requireAuth, async (req, res): Promise<void> => {
   const { productId, quantity } = req.body as { productId?: number; quantity?: number };
-  if (!productId || !quantity || quantity < 1) {
-    res.status(400).json({ error: "productId and quantity >= 1 required" });
+  if (!Number.isSafeInteger(productId) || !Number.isSafeInteger(quantity) || productId! < 1 || quantity! < 1) {
+    res.status(400).json({ error: "productId and quantity must be positive integers" });
     return;
   }
 
-  const [product] = await db.select().from(productsTable).where(eq(productsTable.id, productId));
-  if (!product) {
-    res.status(404).json({ error: "Product not found" });
-    return;
-  }
+  await db.transaction(async (tx) => {
+    // Serialize additions for this user/product pair across API instances.
+    // The transaction-scoped lock is released automatically on commit/rollback.
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(${req.user!.id}, ${productId})`);
 
-  const [existing] = await db.select().from(cartItemsTable).where(
-    and(eq(cartItemsTable.userId, req.user!.id), eq(cartItemsTable.productId, productId))
-  );
+    const [product] = await tx.select().from(productsTable).where(eq(productsTable.id, productId!));
+    if (!product) {
+      const error = new Error("Product not found");
+      Object.assign(error, { statusCode: 404 });
+      throw error;
+    }
 
-  if (existing) {
-    await db.update(cartItemsTable)
-      .set({ quantity: existing.quantity + quantity })
-      .where(eq(cartItemsTable.id, existing.id));
-  } else {
-    await db.insert(cartItemsTable).values({
-      userId: req.user!.id,
-      productId,
-      productName: product.name,
-      price: product.price,
-      currency: product.currency,
-      quantity,
-      imageUrl: product.imageUrls?.[0] ?? null,
-    });
-  }
+    const existingItems = await tx.select().from(cartItemsTable).where(
+      and(eq(cartItemsTable.userId, req.user!.id), eq(cartItemsTable.productId, productId!))
+    );
 
+    if (existingItems.length > 0) {
+      const [primary, ...duplicates] = existingItems;
+      const combinedQuantity = existingItems.reduce((sum, item) => sum + item.quantity, quantity!);
+
+      await tx.update(cartItemsTable)
+        .set({ quantity: combinedQuantity })
+        .where(eq(cartItemsTable.id, primary.id));
+
+      // Heal any legacy duplicate rows while holding the same pair lock.
+      for (const duplicate of duplicates) {
+        await tx.delete(cartItemsTable).where(eq(cartItemsTable.id, duplicate.id));
+      }
+    } else {
+      await tx.insert(cartItemsTable).values({
+        userId: req.user!.id,
+        productId: productId!,
+        productName: product.name,
+        price: product.price,
+        currency: product.currency,
+        quantity: quantity!,
+        imageUrl: product.imageUrls?.[0] ?? null,
+      });
+    }
+  }).catch((error: unknown) => {
+    if (error instanceof Error && "statusCode" in error && error.statusCode === 404) {
+      res.status(404).json({ error: "Product not found" });
+      return;
+    }
+    throw error;
+  });
+
+  if (res.headersSent) return;
   const items = await db.select().from(cartItemsTable).where(eq(cartItemsTable.userId, req.user!.id));
   res.json(buildCartResponse(items));
 });
@@ -76,13 +98,13 @@ router.patch("/cart/items/:productId", requireAuth, async (req, res): Promise<vo
   const productId = parseInt(Array.isArray(req.params.productId) ? req.params.productId[0] : req.params.productId, 10);
   const { quantity } = req.body as { quantity?: number };
 
-  if (!quantity || quantity < 1) {
-    res.status(400).json({ error: "quantity >= 1 required" });
+  if (!Number.isSafeInteger(productId) || productId < 1 || !Number.isSafeInteger(quantity) || quantity! < 1) {
+    res.status(400).json({ error: "productId and quantity must be positive integers" });
     return;
   }
 
   await db.update(cartItemsTable)
-    .set({ quantity })
+    .set({ quantity: quantity! })
     .where(and(eq(cartItemsTable.userId, req.user!.id), eq(cartItemsTable.productId, productId)));
 
   const items = await db.select().from(cartItemsTable).where(eq(cartItemsTable.userId, req.user!.id));
@@ -92,6 +114,11 @@ router.patch("/cart/items/:productId", requireAuth, async (req, res): Promise<vo
 // DELETE /cart/items/:productId
 router.delete("/cart/items/:productId", requireAuth, async (req, res): Promise<void> => {
   const productId = parseInt(Array.isArray(req.params.productId) ? req.params.productId[0] : req.params.productId, 10);
+  if (!Number.isSafeInteger(productId) || productId < 1) {
+    res.status(400).json({ error: "Invalid productId" });
+    return;
+  }
+
   await db.delete(cartItemsTable).where(
     and(eq(cartItemsTable.userId, req.user!.id), eq(cartItemsTable.productId, productId))
   );
