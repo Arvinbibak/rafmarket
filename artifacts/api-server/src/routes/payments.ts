@@ -533,8 +533,18 @@ router.post(
               providerReference: typeof piPayment.memo === "string" ? piPayment.memo : null,
               paidAt: null,
             })
-            .where(eq(paymentsTable.id, existingOrderPayment.id))
+            .where(and(
+              eq(paymentsTable.id, existingOrderPayment.id),
+              eq(paymentsTable.userId, req.user!.id),
+              eq(paymentsTable.orderId, order.id),
+              eq(paymentsTable.status, "cancelled"),
+            ))
             .returning();
+
+          if (!reused) {
+            res.status(409).json({ error: "Payment attempt changed before it could be safely reused" });
+            return;
+          }
           payment = reused;
         } else {
           payment = existingOrderPayment;
