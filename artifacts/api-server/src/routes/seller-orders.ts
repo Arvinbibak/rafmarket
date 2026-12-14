@@ -111,8 +111,17 @@ router.patch("/seller/orders/:id/ship", requireAuth, async (req, res): Promise<v
       shippingCarrier: carrier || null,
       shippedAt: new Date(),
     })
-    .where(eq(sellerOrdersTable.id, id))
+    .where(and(
+      eq(sellerOrdersTable.id, id),
+      eq(sellerOrdersTable.sellerId, req.user!.id),
+      eq(sellerOrdersTable.status, existing.status),
+    ))
     .returning();
+
+  if (!updated) {
+    res.status(409).json({ error: "Package status changed; refresh before updating shipment" });
+    return;
+  }
 
   res.json({ success: true, sellerOrder: sellerOrderView(updated) });
 });
@@ -147,8 +156,16 @@ router.post("/seller-orders/:id/confirm-delivery", requireAuth, async (req, res)
   const [updated] = await db
     .update(sellerOrdersTable)
     .set({ status: "delivered", deliveredAt: new Date() })
-    .where(eq(sellerOrdersTable.id, id))
+    .where(and(
+      eq(sellerOrdersTable.id, id),
+      eq(sellerOrdersTable.status, "shipped"),
+    ))
     .returning();
+
+  if (!updated) {
+    res.status(409).json({ error: "Package status changed; refresh before confirming delivery" });
+    return;
+  }
 
   res.json({
     success: true,
@@ -207,8 +224,16 @@ router.post("/seller-orders/:id/dispute", requireAuth, async (req, res): Promise
       disputeResolvedAt: null,
       disputeAdminNote: null,
     })
-    .where(eq(sellerOrdersTable.id, id))
+    .where(and(
+      eq(sellerOrdersTable.id, id),
+      eq(sellerOrdersTable.status, status),
+    ))
     .returning();
+
+  if (!updated) {
+    res.status(409).json({ error: "Package status changed; refresh before opening a dispute" });
+    return;
+  }
 
   res.status(201).json({
     success: true,
