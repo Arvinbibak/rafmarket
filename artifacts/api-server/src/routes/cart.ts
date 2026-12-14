@@ -103,9 +103,21 @@ router.patch("/cart/items/:productId", requireAuth, async (req, res): Promise<vo
     return;
   }
 
-  await db.update(cartItemsTable)
-    .set({ quantity: quantity! })
-    .where(and(eq(cartItemsTable.userId, req.user!.id), eq(cartItemsTable.productId, productId)));
+  await db.transaction(async (tx) => {
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(${req.user!.id}, ${productId})`);
+    const existingItems = await tx.select().from(cartItemsTable).where(
+      and(eq(cartItemsTable.userId, req.user!.id), eq(cartItemsTable.productId, productId))
+    );
+    if (existingItems.length > 0) {
+      const [primary, ...duplicates] = existingItems;
+      await tx.update(cartItemsTable)
+        .set({ quantity: quantity! })
+        .where(eq(cartItemsTable.id, primary.id));
+      for (const duplicate of duplicates) {
+        await tx.delete(cartItemsTable).where(eq(cartItemsTable.id, duplicate.id));
+      }
+    }
+  });
 
   const items = await db.select().from(cartItemsTable).where(eq(cartItemsTable.userId, req.user!.id));
   res.json(buildCartResponse(items));
