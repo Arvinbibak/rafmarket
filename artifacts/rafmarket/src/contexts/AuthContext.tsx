@@ -1,48 +1,47 @@
-import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import React, { createContext, useContext, useState, ReactNode } from 'react';
 import { User, useGetMe, getGetMeQueryKey } from '@workspace/api-client-react';
 import { useQueryClient } from '@tanstack/react-query';
 
 interface AuthContextType {
   user: User | null;
   isLoading: boolean;
-  login: (token: string, user: User) => void;
+  login: (user: User) => void;
   logout: () => void;
 }
 
 const AuthContext = createContext<AuthContextType | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [token, setToken] = useState<string | null>(localStorage.getItem('raf_token'));
+  // The HttpOnly cookie is intentionally inaccessible to JavaScript.
+  // Validate it with /auth/me on initial load instead of reading localStorage.
+  const [hasSession, setHasSession] = useState(true);
   const queryClient = useQueryClient();
-  
-  const { data: user, isLoading: isUserLoading, error } = useGetMe({
+
+  const { data: user, isLoading: isUserLoading } = useGetMe({
     query: {
-      enabled: !!token,
+      enabled: hasSession,
       queryKey: getGetMeQueryKey(),
       retry: false,
     }
   });
 
-  const login = (newToken: string, newUser: User) => {
-    localStorage.setItem('raf_token', newToken);
-    setToken(newToken);
+  const login = (newUser: User) => {
+    // The server has already set the HttpOnly cookie on the login response.
+    setHasSession(true);
     queryClient.setQueryData(getGetMeQueryKey(), newUser);
   };
 
   const logout = () => {
-    localStorage.removeItem('raf_token');
-    setToken(null);
+    void fetch('/api/auth/logout', {
+      method: 'POST',
+      credentials: 'same-origin',
+    }).catch(() => undefined);
+    setHasSession(false);
     queryClient.setQueryData(getGetMeQueryKey(), null);
   };
 
-  useEffect(() => {
-    if (error) {
-      logout();
-    }
-  }, [error]);
-
   return (
-    <AuthContext.Provider value={{ user: user || null, isLoading: token ? isUserLoading : false, login, logout }}>
+    <AuthContext.Provider value={{ user: user || null, isLoading: hasSession && isUserLoading, login, logout }}>
       {children}
     </AuthContext.Provider>
   );

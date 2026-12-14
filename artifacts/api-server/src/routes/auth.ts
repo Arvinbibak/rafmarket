@@ -1,7 +1,7 @@
 import { Router, type IRouter } from "express";
 import { db, usersTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
-import { requireAuth, signToken } from "../middlewares/auth.js";
+import { requireAuth, signToken, SESSION_COOKIE_NAME, SESSION_COOKIE_OPTIONS } from "../middlewares/auth.js";
 import { logger } from "../lib/logger.js";
 
 const router: IRouter = Router();
@@ -68,12 +68,9 @@ router.post("/auth/pi", async (req, res): Promise<void> => {
     }
 
     authStage = "database_user_lookup";
+    // Admin bootstrap is bound to the immutable Pi UID, never a mutable username.
     const configuredAdminUid = process.env.ADMIN_PI_UID?.trim();
-    const configuredAdminUsername = process.env.ADMIN_PI_USERNAME?.trim().toLowerCase();
-    const isConfiguredAdmin =
-      (!!configuredAdminUid && piUser.uid === configuredAdminUid) ||
-      (!!configuredAdminUsername &&
-        piUser.username.trim().toLowerCase() === configuredAdminUsername);
+    const isConfiguredAdmin = !!configuredAdminUid && piUser.uid === configuredAdminUid;
 
     let [user] = await db
       .select()
@@ -89,29 +86,10 @@ router.post("/auth/pi", async (req, res): Promise<void> => {
         .where(eq(usersTable.piUsername, piUser.username));
 
       if (usernameMatch) {
-        if (!isConfiguredAdmin) {
-          res.status(409).json({
-            error: "This Pi username is already linked to another account. Contact support.",
-          });
-          return;
-        }
-
-        authStage = "database_user_relink";
-        const [relinked] = await db
-          .update(usersTable)
-          .set({
-            piUid: piUser.uid,
-            piUsername: piUser.username,
-            role: "admin",
-          })
-          .where(eq(usersTable.id, usernameMatch.id))
-          .returning();
-
-        user = relinked ?? usernameMatch;
-        logger.info(
-          { userId: user.id },
-          "Configured admin account linked to current Pi UID",
-        );
+        res.status(409).json({
+          error: "This Pi username is already linked to another account. Contact support.",
+        });
+        return;
       } else {
         authStage = "database_user_insert";
         const [created] = await db
@@ -158,6 +136,11 @@ router.post("/auth/pi", async (req, res): Promise<void> => {
       role: user.role,
     });
 
+    res.cookie(SESSION_COOKIE_NAME, token, {
+      ...SESSION_COOKIE_OPTIONS,
+      maxAge: 8 * 60 * 60 * 1000,
+    });
+
     res.json({
       user: {
         id: user.id,
@@ -168,7 +151,6 @@ router.post("/auth/pi", async (req, res): Promise<void> => {
         role: user.role,
         createdAt: user.createdAt,
       },
-      token,
     });
   } catch (err) {
     logger.error(
@@ -180,6 +162,11 @@ router.post("/auth/pi", async (req, res): Promise<void> => {
       error: "Authentication failed",
     });
   }
+});
+
+router.post("/auth/logout", (_req, res): void => {
+  res.clearCookie(SESSION_COOKIE_NAME, SESSION_COOKIE_OPTIONS);
+  res.status(204).end();
 });
 
 router.get(

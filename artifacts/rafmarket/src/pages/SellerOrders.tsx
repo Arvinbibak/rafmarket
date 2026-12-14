@@ -36,16 +36,9 @@ export default function SellerOrders() {
   const [shipping, setShipping] = useState<Record<number, { trackingNumber: string; shippingCarrier: string }>>({});
 
   const loadOrders = useCallback(async () => {
-    const token = localStorage.getItem('raf_token');
-    if (!token) {
-      setError('Please sign in with Pi to view your sales.');
-      setLoading(false);
-      return;
-    }
-
     try {
       const response = await fetch('/api/seller/orders', {
-        headers: { Authorization: `Bearer ${token}` },
+        credentials: 'same-origin',
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Could not load seller orders.');
@@ -75,9 +68,8 @@ export default function SellerOrders() {
   };
 
   const markShipped = async (order: SellerOrder) => {
-    const token = localStorage.getItem('raf_token');
     const details = shipping[order.id] ?? { trackingNumber: '', shippingCarrier: '' };
-    if (!token || !details.trackingNumber.trim()) {
+    if (!details.trackingNumber.trim()) {
       setError('Enter a tracking number before marking the package as shipped.');
       return;
     }
@@ -87,10 +79,10 @@ export default function SellerOrders() {
     setMessage('');
     try {
       const response = await fetch(`/api/seller/orders/${order.id}/ship`, {
+        credentials: 'same-origin',
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify(details),
       });

@@ -21,7 +21,7 @@ export default function Auth() {
     const initializePiSdk = async () => {
       try {
         if (!window.Pi) throw new Error('Pi SDK not loaded');
-        await window.Pi.init({ version: '2.0', sandbox: false });
+        await window.Pi.init({ version: '2.0', sandbox: true });
         if (!cancelled) setIsSdkReady(true);
       } catch (error) {
         console.error('Pi SDK initialization failed:', error);
@@ -32,11 +32,55 @@ export default function Auth() {
     return () => { cancelled = true; };
   }, []);
 
+  const [pendingPayment, setPendingPayment] = useState<any>(null);
+  const [isRecoveringPayment, setIsRecoveringPayment] = useState(false);
+
   useEffect(() => {
-    if (user) {
+    if (user && !pendingPayment) {
       setLocation('/');
     }
-  }, [user, setLocation]);
+  }, [user, pendingPayment, setLocation]);
+
+  const handleRecoverIncompletePayment = async () => {
+    if (!pendingPayment || isRecoveringPayment) return;
+    const paymentId = typeof pendingPayment?.identifier === 'string' ? pendingPayment.identifier : '';
+    const txid = typeof pendingPayment?.transaction?.txid === 'string' ? pendingPayment.transaction.txid : '';
+    if (!paymentId || !txid) {
+      toast({
+        title: 'Payment needs review',
+        description: 'Pi has not supplied a transaction ID yet. Nothing was changed. Please wait and check again later.',
+        variant: 'destructive'
+      });
+      return;
+    }
+
+    setIsRecoveringPayment(true);
+    try {
+      const orderId = Number(pendingPayment?.metadata?.orderId);
+      await completePayment.mutateAsync({
+        data: {
+          paymentId,
+          txid,
+          ...(Number.isInteger(orderId) && orderId > 0 ? { orderId } : {})
+        }
+      });
+      setPendingPayment(null);
+      toast({
+        title: 'Payment recovery confirmed',
+        description: 'The server verified the payment with Pi and updated the order.'
+      });
+    } catch (error) {
+      // Do not log the SDK payment object or any access token/payment payload.
+      console.error('Incomplete Pi payment recovery failed.');
+      toast({
+        title: 'Payment remains unresolved',
+        description: 'The server could not confirm final payment status with Pi. Do not start another payment for this order.',
+        variant: 'destructive'
+      });
+    } finally {
+      setIsRecoveringPayment(false);
+    }
+  };
 
   const handlePiLogin = async () => {
     try {
@@ -46,79 +90,27 @@ export default function Auth() {
         throw new Error('Pi SDK is not ready yet. Please wait a moment and try again.');
       }
 
-      // 1. Authenticate with Pi SDK and capture any interrupted payment.
-      const scopes = ['username', 'payments'];
-      let sessionReady = false;
-      let pendingPayment: any = null;
-      let recoveryInProgress = false;
-
-      const recoverIncompletePayment = async (payment: any) => {
-        if (!sessionReady) {
-          pendingPayment = payment;
-          return;
-        }
-        if (recoveryInProgress) return;
-
-        const paymentId = typeof payment?.identifier === 'string' ? payment.identifier : '';
-        const txid = typeof payment?.transaction?.txid === 'string' ? payment.transaction.txid : '';
-        if (!paymentId || !txid) {
-          toast({
-            title: 'Previous Pi payment needs attention',
-            description: 'Pi has not supplied a verified transaction ID yet. Do not start another payment until this is resolved.',
-            variant: 'destructive'
-          });
-          return;
-        }
-
-        recoveryInProgress = true;
-        try {
-          const orderId = Number(payment?.metadata?.orderId);
-          await completePayment.mutateAsync({
-            data: {
-              paymentId,
-              txid,
-              ...(Number.isInteger(orderId) && orderId > 0 ? { orderId } : {})
-            }
-          });
-          toast({
-            title: 'Previous Pi payment recovered',
-            description: 'Pi confirmed the transaction and RAFMARKET updated the order.'
-          });
-        } catch (error) {
-          console.error('Incomplete Pi payment recovery failed:', error, payment);
-          toast({
-            title: 'Previous Pi payment is still pending',
-            description: 'The server could not yet confirm completion with Pi. Do not pay for the same order again; sign in again later to retry recovery.',
-            variant: 'destructive'
-          });
-        } finally {
-          recoveryInProgress = false;
-        }
-      };
-
+      // Pi may report an interrupted payment during authentication.
+      // Capture it for explicit user review; never complete it automatically on login.
+      let foundIncompletePayment: any = null;
       const onIncompletePaymentFound = (payment: any) => {
-        console.warn('Pi SDK reported an incomplete payment; attempting server-side recovery.', payment);
-        pendingPayment = payment;
-        if (sessionReady) void recoverIncompletePayment(payment);
+        foundIncompletePayment = payment;
+        setPendingPayment(payment);
       };
 
-      const authResults = await window.Pi.authenticate(scopes, onIncompletePaymentFound);
+      const authResults = await window.Pi.authenticate(
+        ['username', 'payments'],
+        onIncompletePaymentFound
+      );
 
-      // 2. Verify the Pi access token and establish the RAFMARKET session.
       const authResult = await authenticateWithPi.mutateAsync({
         data: { accessToken: authResults.accessToken }
       });
 
-      // 3. Login locally before calling the authenticated payment endpoint.
-      login(authResult.token, authResult.user);
-      sessionReady = true;
-
-      if (pendingPayment) {
-        await recoverIncompletePayment(pendingPayment);
-      }
-
-      setLocation('/');
-      
+      login(authResult.user);
+      // Keep the user on this screen when Pi reported an interrupted payment,
+      // so the explicit recovery review is not lost during navigation.
+      if (!foundIncompletePayment) setLocation('/');
     } catch (err) {
       console.error('Pi auth error:', err);
       setAuthError(err instanceof Error ? err.message : 'Sign-in failed. Please try again.');
@@ -175,6 +167,25 @@ export default function Auth() {
               {isLoading ? 'Connecting...' : isSdkReady ? 'Connect with Pi' : 'Preparing Pi...'}
             </Button>
             
+            {pendingPayment && (
+              <div className="space-y-3 rounded-md border border-amber-500/40 p-3 text-sm">
+                <p className="font-medium">An incomplete Pi payment was found.</p>
+                <p className="text-muted-foreground">
+                  Signing in does not complete this payment. Review it only when you are ready.
+                  If Pi has not provided a transaction ID, wait and check again later.
+                </p>
+                <Button
+                  type="button"
+                  className="w-full"
+                  variant="outline"
+                  onClick={handleRecoverIncompletePayment}
+                  disabled={isRecoveringPayment || !pendingPayment?.identifier || !pendingPayment?.transaction?.txid}
+                >
+                  {isRecoveringPayment ? 'Checking payment with Pi...' : 'Review and recover this payment'}
+                </Button>
+              </div>
+            )}
+
             {(authError || authenticateWithPi.isError) && (
               <p className="text-sm text-destructive text-center">
                 {authError || 'Failed to authenticate. Please try again.'}

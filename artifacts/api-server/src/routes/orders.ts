@@ -241,7 +241,7 @@ router.post(
     const method =
       paymentMethod as PaymentMethod;
 
-    if (method === "pi" && !process.env.PI_API_KEY) {
+    if (method === "pi" && !(process.env.PI_API_KEY || process.env.PI_NETWORK_API_KEY)) {
       res.status(503).json({
         error: "Pi payments are not configured on the server yet",
       });
@@ -550,6 +550,10 @@ router.post(
     let order: typeof ordersTable.$inferSelect | null;
     try {
       order = await db.transaction(async (tx) => {
+        // Share the per-user advisory lock with every cart mutation. This makes
+        // checkout atomic with add/edit/remove/clear operations across API instances.
+        await tx.execute(sql`SELECT pg_advisory_xact_lock(0, ${req.user!.id})`);
+
         // Claim the cart snapshot inside this transaction so two concurrent checkout
         // requests cannot create duplicate orders from the same cart.
         const claimedCart = await tx
@@ -806,6 +810,15 @@ router.patch(
       return;
     }
 
+    // Admins may manage fulfillment after verified payment, but may not
+    // manufacture payment success or bypass the Pi-verified cancellation flow.
+    if (status === "paid" || status === "cancelled" || status === "pending") {
+      res.status(409).json({
+        error: "This status can only be set by the verified checkout/payment flow",
+      });
+      return;
+    }
+
     const update:
       Partial<
         typeof ordersTable.$inferInsert
@@ -821,23 +834,37 @@ router.patch(
         notes.trim();
     }
 
+    const allowedPreviousStatuses: OrderStatus[] =
+      status === "processing"
+        ? ["paid"]
+        : status === "shipped"
+          ? ["paid", "processing"]
+          : ["paid", "processing", "shipped"];
+
     const [order] =
       await db
         .update(ordersTable)
         .set(update)
-        .where(
-          eq(
-            ordersTable.id,
-            id,
-          ),
-        )
+        .where(and(
+          eq(ordersTable.id, id),
+          inArray(ordersTable.status, allowedPreviousStatuses),
+        ))
         .returning();
 
     if (!order) {
-      res.status(404).json({
-        error:
-          "Order not found",
-      });
+      const [existing] = await db
+        .select({ id: ordersTable.id, status: ordersTable.status })
+        .from(ordersTable)
+        .where(eq(ordersTable.id, id));
+
+      if (!existing) {
+        res.status(404).json({ error: "Order not found" });
+      } else {
+        res.status(409).json({
+          error: "Only paid orders can move to fulfillment statuses; payment and cancellation are handled by verified flows",
+          currentStatus: existing.status,
+        });
+      }
       return;
     }
 
