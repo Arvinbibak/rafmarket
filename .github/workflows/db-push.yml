@@ -1,19 +1,28 @@
-name: Push Database Schema
+name: Push Security Test Database Schema
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - main
-    paths:
-      - "lib/db/src/schema/**"
-      - "lib/db/drizzle.config.ts"
-      - "lib/db/package.json"
+
+permissions:
+  contents: read
 
 jobs:
   push-schema:
+    # Refuse to run unless manually dispatched against the isolated security branch.
+    if: github.ref == 'refs/heads/security/session-hardening-preview'
     runs-on: ubuntu-latest
+    environment: security-test
     steps:
+      - name: Verify security test database secret
+        env:
+          SECURITY_TEST_DATABASE_URL: ${{ secrets.SECURITY_TEST_DATABASE_URL }}
+        run: |
+          if [ -z "${SECURITY_TEST_DATABASE_URL:-}" ]; then
+            echo "::error::SECURITY_TEST_DATABASE_URL is not configured in the security-test environment."
+            exit 1
+          fi
+          echo "Security test database secret is configured."
+
       - name: Checkout repository
         uses: actions/checkout@v4
 
@@ -34,4 +43,4 @@ jobs:
       - name: Push database schema
         run: pnpm --filter @workspace/db push
         env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DATABASE_URL: ${{ secrets.SECURITY_TEST_DATABASE_URL }}
