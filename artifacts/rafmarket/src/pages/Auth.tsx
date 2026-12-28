@@ -12,6 +12,8 @@ export default function Auth() {
   const authenticateWithPi = useAuthenticateWithPi();
   const completePayment = useCompletePayment();
   const { toast } = useToast();
+  const redirectParam = new URLSearchParams(window.location.search).get('redirect');
+  const postAuthPath = redirectParam && redirectParam.startsWith('/') && !redirectParam.startsWith('//') ? redirectParam : '/';
   const [isSdkLoading, setIsSdkLoading] = useState(false);
   const [isSdkReady, setIsSdkReady] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
@@ -39,9 +41,9 @@ export default function Auth() {
 
   useEffect(() => {
     if (user && !pendingPayment) {
-      setLocation('/');
+      setLocation(postAuthPath);
     }
-  }, [user, pendingPayment, setLocation]);
+  }, [user, pendingPayment, setLocation, postAuthPath]);
 
   const handleRecoverIncompletePayment = async () => {
     if (!pendingPayment || isRecoveringPayment) return;
@@ -112,7 +114,7 @@ export default function Auth() {
       login(authResult.user, authResult.sessionToken);
       // Keep the user on this screen when Pi reported an interrupted payment,
       // so the explicit recovery review is not lost during navigation.
-      if (!foundIncompletePayment) setLocation('/');
+      if (!foundIncompletePayment) setLocation(postAuthPath);
     } catch (err) {
       console.error('Pi auth error:', err);
       setAuthError(err instanceof Error ? err.message : 'Sign-in failed. Please try again.');
