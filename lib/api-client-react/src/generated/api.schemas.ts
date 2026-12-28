@@ -36,6 +36,7 @@ export interface User {
 
 export interface AuthResult {
   user: User;
+  sessionToken: string;
 }
 
 export interface Category {
