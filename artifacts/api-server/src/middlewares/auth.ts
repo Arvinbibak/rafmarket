@@ -23,7 +23,8 @@ export const SESSION_COOKIE_NAME = "raf_session";
 export const SESSION_COOKIE_OPTIONS = {
   httpOnly: true,
   secure: process.env.NODE_ENV === "production",
-  sameSite: "lax" as const,
+  // Pi Browser hosts the app in an embedded context; cross-site session cookies require SameSite=None and Secure.
+  sameSite: process.env.NODE_ENV === "production" ? ("none" as const) : ("lax" as const),
   path: "/api",
 };
 
