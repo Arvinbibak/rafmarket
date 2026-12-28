@@ -2,11 +2,9 @@ import { useGetFeaturedProducts, useListCategories } from '@workspace/api-client
 import { Link } from 'wouter';
 import { useAuth } from '@/contexts/AuthContext';
 import { Button } from '@/components/ui/button';
-import { useAuth } from '@/contexts/AuthContext';
 import { ArrowRight, Star, TrendingUp } from 'lucide-react';
 
 export default function Home() {
-  const { user } = useAuth();
   const { user } = useAuth();
   const { data: featuredProducts, isLoading: isProductsLoading } = useGetFeaturedProducts();
   const { data: categories, isLoading: isCategoriesLoading } = useListCategories();
