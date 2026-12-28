@@ -210,6 +210,41 @@ router.post("/auth/pi", limitPiAuthAttempts, async (req, res): Promise<void> => 
   }
 });
 
+// TEMPORARY: Preview-only diagnostic. Reports booleans and non-sensitive cookie settings only.
+router.get("/auth/session-diagnostic", async (req, res): Promise<void> => {
+  res.setHeader("Cache-Control", "no-store");
+  const cookiePresent =
+    typeof req.cookies?.[SESSION_COOKIE_NAME] === "string" &&
+    req.cookies[SESSION_COOKIE_NAME].length > 0;
+  const authorization = req.headers.authorization;
+  const bearerPresent =
+    typeof authorization === "string" && authorization.startsWith("Bearer ");
+
+  if (!cookiePresent && !bearerPresent) {
+    res.json({
+      cookiePresent,
+      bearerPresent,
+      authenticated: false,
+      sameSite: SESSION_COOKIE_OPTIONS.sameSite,
+      secure: SESSION_COOKIE_OPTIONS.secure,
+      cookiePath: SESSION_COOKIE_OPTIONS.path,
+    });
+    return;
+  }
+
+  await requireAuth(req, res, () => {
+    res.json({
+      cookiePresent,
+      bearerPresent,
+      authenticated: true,
+      role: req.user?.role ?? null,
+      sameSite: SESSION_COOKIE_OPTIONS.sameSite,
+      secure: SESSION_COOKIE_OPTIONS.secure,
+      cookiePath: SESSION_COOKIE_OPTIONS.path,
+    });
+  });
+});
+
 router.post("/auth/logout", (_req, res): void => {
   res.clearCookie(SESSION_COOKIE_NAME, SESSION_COOKIE_OPTIONS);
   res.status(204).end();
