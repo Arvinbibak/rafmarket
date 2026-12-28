@@ -109,7 +109,7 @@ export default function Auth() {
         data: { accessToken: authResults.accessToken }
       });
 
-      login(authResult.user);
+      login(authResult.user, authResult.sessionToken);
       // Keep the user on this screen when Pi reported an interrupted payment,
       // so the explicit recovery review is not lost during navigation.
       if (!foundIncompletePayment) setLocation('/');
