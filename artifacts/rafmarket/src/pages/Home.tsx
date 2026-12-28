@@ -1,9 +1,11 @@
 import { useGetFeaturedProducts, useListCategories } from '@workspace/api-client-react';
 import { Link } from 'wouter';
 import { Button } from '@/components/ui/button';
+import { useAuth } from '@/contexts/AuthContext';
 import { ArrowRight, Star, TrendingUp } from 'lucide-react';
 
 export default function Home() {
+  const { user } = useAuth();
   const { data: featuredProducts, isLoading: isProductsLoading } = useGetFeaturedProducts();
   const { data: categories, isLoading: isCategoriesLoading } = useListCategories();
 
@@ -35,8 +37,8 @@ export default function Home() {
               </Link>
             </Button>
             <Button asChild size="lg" variant="outline" className="h-14 px-8 text-base rounded-none border-secondary-foreground/20 hover:bg-secondary-foreground hover:text-secondary">
-              <Link href="/auth">
-                Become a Seller
+              <Link href={user ? "/seller/products" : "/auth"}>
+                {user ? "Seller Center" : "Become a Seller"}
               </Link>
             </Button>
           </div>
