@@ -1,21 +1,26 @@
-import React, { createContext, useContext, useState, ReactNode } from 'react';
-import { User, useGetMe, getGetMeQueryKey } from '@workspace/api-client-react';
+import React, { createContext, useContext, useEffect, useRef, useState, ReactNode } from 'react';
+import { User, useGetMe, getGetMeQueryKey, setAuthTokenGetter } from '@workspace/api-client-react';
 import { useQueryClient } from '@tanstack/react-query';
 
 interface AuthContextType {
   user: User | null;
   isLoading: boolean;
-  login: (user: User) => void;
+  login: (user: User, sessionToken: string) => void;
   logout: () => Promise<boolean>;
 }
 
 const AuthContext = createContext<AuthContextType | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  // The HttpOnly cookie is intentionally inaccessible to JavaScript.
-  // Validate it with /auth/me on initial load instead of reading localStorage.
+  // Keep the RAFMARKET session JWT in memory only. Never persist it in localStorage/sessionStorage.
+  const sessionTokenRef = useRef<string | null>(null);
   const [hasSession, setHasSession] = useState(true);
   const queryClient = useQueryClient();
+
+  useEffect(() => {
+    setAuthTokenGetter(() => sessionTokenRef.current);
+    return () => setAuthTokenGetter(null);
+  }, []);
 
   const { data: user, isLoading: isUserLoading } = useGetMe({
     query: {
@@ -25,8 +30,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   });
 
-  const login = (newUser: User) => {
-    // The server has already set the HttpOnly cookie on the login response.
+  const login = (newUser: User, sessionToken: string) => {
+    sessionTokenRef.current = sessionToken;
     setHasSession(true);
     queryClient.setQueryData(getGetMeQueryKey(), newUser);
   };
@@ -40,6 +45,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       if (!response.ok) return false;
 
+      sessionTokenRef.current = null;
       setHasSession(false);
       queryClient.setQueryData(getGetMeQueryKey(), null);
       return true;
