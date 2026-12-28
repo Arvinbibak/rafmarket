@@ -5,6 +5,12 @@ import router from "./routes/index.js";
 
 const app: Express = express();
 
+// Vercel terminates the client connection at its trusted proxy. Use the
+// nearest proxy hop so req.ip identifies the originating client for throttling.
+if (process.env.VERCEL_ENV) {
+  app.set("trust proxy", 1);
+}
+
 const appEnvironment =
   process.env.VERCEL_ENV ??
   (process.env.NODE_ENV === "production" ? "production" : "development");
