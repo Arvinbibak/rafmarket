@@ -1,3 +1,4 @@
+import { fetchWithAuth } from '@workspace/api-client-react';
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'wouter';
 import { useAuth } from '@/contexts/AuthContext';
@@ -37,7 +38,7 @@ export default function SellerOrders() {
 
   const loadOrders = useCallback(async () => {
     try {
-      const response = await fetch('/api/seller/orders', {
+      const response = await fetchWithAuth('/api/seller/orders', {
         credentials: 'same-origin',
       });
       const data = await response.json();
@@ -78,7 +79,7 @@ export default function SellerOrders() {
     setError('');
     setMessage('');
     try {
-      const response = await fetch(`/api/seller/orders/${order.id}/ship`, {
+      const response = await fetchWithAuth(`/api/seller/orders/${order.id}/ship`, {
         credentials: 'same-origin',
         method: 'PATCH',
         headers: {
