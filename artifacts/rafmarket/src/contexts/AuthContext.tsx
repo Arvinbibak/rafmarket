@@ -6,7 +6,7 @@ interface AuthContextType {
   user: User | null;
   isLoading: boolean;
   login: (user: User) => void;
-  logout: () => void;
+  logout: () => Promise<boolean>;
 }
 
 const AuthContext = createContext<AuthContextType | null>(null);
@@ -31,13 +31,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     queryClient.setQueryData(getGetMeQueryKey(), newUser);
   };
 
-  const logout = () => {
-    void fetch('/api/auth/logout', {
-      method: 'POST',
-      credentials: 'same-origin',
-    }).catch(() => undefined);
-    setHasSession(false);
-    queryClient.setQueryData(getGetMeQueryKey(), null);
+  const logout = async (): Promise<boolean> => {
+    try {
+      const response = await fetch('/api/auth/logout', {
+        method: 'POST',
+        credentials: 'same-origin',
+      });
+
+      if (!response.ok) return false;
+
+      setHasSession(false);
+      queryClient.setQueryData(getGetMeQueryKey(), null);
+      return true;
+    } catch {
+      return false;
+    }
   };
 
   return (
