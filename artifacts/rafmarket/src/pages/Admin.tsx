@@ -1,3 +1,4 @@
+import { fetchWithAuth } from '@workspace/api-client-react';
 import { useGetAdminStats, useListAllOrders, getGetAdminStatsQueryKey, getListAllOrdersQueryKey } from '@workspace/api-client-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useLocation } from 'wouter';
@@ -37,7 +38,7 @@ export default function Admin() {
   useEffect(() => {
     if (user?.role !== 'admin') return;
 
-    fetch('/api/admin/commission', {
+    fetchWithAuth('/api/admin/commission', {
         credentials: 'same-origin',
     })
       .then(async (response) => {
@@ -53,7 +54,7 @@ export default function Admin() {
 
   useEffect(() => {
     if (user?.role !== 'admin') return;
-    fetch('/api/admin/seller-orders?status=disputed', {
+    fetchWithAuth('/api/admin/seller-orders?status=disputed', {
         credentials: 'same-origin',
     })
       .then(async (response) => {
@@ -70,7 +71,7 @@ export default function Admin() {
     setPiConnectionLoading(true);
     setPiConnectionMessage('');
     try {
-      const response = await fetch('/api/payments/pi/connection-check', {
+      const response = await fetchWithAuth('/api/payments/pi/connection-check', {
         credentials: 'same-origin',
       });
       const data = await response.json();
@@ -89,7 +90,7 @@ export default function Admin() {
     setDisputeActionId(id);
     setDisputeMessage('');
     try {
-      const response = await fetch(`/api/admin/seller-orders/${id}/dispute`, {
+      const response = await fetchWithAuth(`/api/admin/seller-orders/${id}/dispute`, {
         credentials: 'same-origin',
         method: 'PATCH',
         headers: {
@@ -118,7 +119,7 @@ export default function Admin() {
     setCommissionSaving(true);
     setCommissionMessage('');
     try {
-      const response = await fetch('/api/admin/commission', {
+      const response = await fetchWithAuth('/api/admin/commission', {
         credentials: 'same-origin',
         method: 'PATCH',
         headers: {
