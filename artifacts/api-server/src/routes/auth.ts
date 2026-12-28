@@ -176,6 +176,9 @@ router.post("/auth/pi", limitPiAuthAttempts, async (req, res): Promise<void> => 
       role: user.role,
     });
 
+    // The session JWT is an RAFMARKET token (not the Pi access token).
+    // It is returned for in-memory Bearer auth in embedded browsers that block cookies.
+    res.setHeader("Cache-Control", "no-store, private");
     res.cookie(SESSION_COOKIE_NAME, token, {
       ...SESSION_COOKIE_OPTIONS,
       maxAge: 8 * 60 * 60 * 1000,
@@ -191,6 +194,7 @@ router.post("/auth/pi", limitPiAuthAttempts, async (req, res): Promise<void> => 
         role: user.role,
         createdAt: user.createdAt,
       },
+      sessionToken: token,
     });
   } catch (err) {
     if (err instanceof Error && err.name === "TimeoutError") {
@@ -208,41 +212,6 @@ router.post("/auth/pi", limitPiAuthAttempts, async (req, res): Promise<void> => 
       error: "Authentication failed",
     });
   }
-});
-
-// TEMPORARY: Preview-only diagnostic. Reports booleans and non-sensitive cookie settings only.
-router.get("/auth/session-diagnostic", async (req, res): Promise<void> => {
-  res.setHeader("Cache-Control", "no-store");
-  const cookiePresent =
-    typeof req.cookies?.[SESSION_COOKIE_NAME] === "string" &&
-    req.cookies[SESSION_COOKIE_NAME].length > 0;
-  const authorization = req.headers.authorization;
-  const bearerPresent =
-    typeof authorization === "string" && authorization.startsWith("Bearer ");
-
-  if (!cookiePresent && !bearerPresent) {
-    res.json({
-      cookiePresent,
-      bearerPresent,
-      authenticated: false,
-      sameSite: SESSION_COOKIE_OPTIONS.sameSite,
-      secure: SESSION_COOKIE_OPTIONS.secure,
-      cookiePath: SESSION_COOKIE_OPTIONS.path,
-    });
-    return;
-  }
-
-  await requireAuth(req, res, () => {
-    res.json({
-      cookiePresent,
-      bearerPresent,
-      authenticated: true,
-      role: req.user?.role ?? null,
-      sameSite: SESSION_COOKIE_OPTIONS.sameSite,
-      secure: SESSION_COOKIE_OPTIONS.secure,
-      cookiePath: SESSION_COOKIE_OPTIONS.path,
-    });
-  });
 });
 
 router.post("/auth/logout", (_req, res): void => {
