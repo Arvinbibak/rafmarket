@@ -322,6 +322,26 @@ async function parseSuccessBody(
   }
 }
 
+/**
+ * Fetch a raw Response while attaching the in-memory RAFMARKET Bearer token.
+ * Use this for UI requests that need direct access to Response.status/headers.
+ */
+export async function fetchWithAuth(
+  input: RequestInfo | URL,
+  init: RequestInit = {},
+): Promise<Response> {
+  const headers = mergeHeaders(isRequest(input) ? input.headers : undefined, init.headers);
+  if (_authTokenGetter && !headers.has("authorization")) {
+    const token = await _authTokenGetter();
+    if (token) headers.set("authorization", `Bearer ${token}`);
+  }
+  return fetch(input, {
+    ...init,
+    headers,
+    credentials: init.credentials ?? "same-origin",
+  });
+}
+
 export async function customFetch<T = unknown>(
   input: RequestInfo | URL,
   options: CustomFetchOptions = {},
