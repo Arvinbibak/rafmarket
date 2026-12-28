@@ -21,7 +21,9 @@ export default function Auth() {
     const initializePiSdk = async () => {
       try {
         if (!window.Pi) throw new Error('Pi SDK not loaded');
-        await window.Pi.init({ version: '2.0', sandbox: true });
+        // Sandbox is enabled only for the isolated Testnet Preview build. Production must use live Mainnet mode.
+        const sandbox = import.meta.env.VITE_PI_SANDBOX === 'true';
+        await window.Pi.init({ version: '2.0', sandbox });
         if (!cancelled) setIsSdkReady(true);
       } catch (error) {
         console.error('Pi SDK initialization failed:', error);
