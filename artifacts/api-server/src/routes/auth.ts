@@ -1,4 +1,4 @@
-import { Router, type IRouter } from "express";
+import { Router, type IRouter, type Request, type Response, type NextFunction } from "express";
 import { db, usersTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
 import { requireAuth, signToken, SESSION_COOKIE_NAME, SESSION_COOKIE_OPTIONS } from "../middlewares/auth.js";
@@ -6,7 +6,46 @@ import { logger } from "../lib/logger.js";
 
 const router: IRouter = Router();
 
-router.post("/auth/pi", async (req, res): Promise<void> => {
+const PI_AUTH_WINDOW_MS = 15 * 60 * 1000;
+const PI_AUTH_MAX_ATTEMPTS = 10;
+const piAuthAttempts = new Map<string, { windowStartedAt: number; count: number }>();
+
+function limitPiAuthAttempts(req: Request, res: Response, next: NextFunction): void {
+  const now = Date.now();
+
+  // Keep the in-process limiter bounded. On Vercel this is per warm function
+  // instance; use an edge/distributed limiter for a global quota.
+  if (piAuthAttempts.size > 1000) {
+    for (const [ip, entry] of piAuthAttempts) {
+      if (now - entry.windowStartedAt >= PI_AUTH_WINDOW_MS) {
+        piAuthAttempts.delete(ip);
+      }
+    }
+  }
+
+  const clientIp = req.ip || req.socket.remoteAddress || "unknown";
+  let entry = piAuthAttempts.get(clientIp);
+
+  if (!entry || now - entry.windowStartedAt >= PI_AUTH_WINDOW_MS) {
+    entry = { windowStartedAt: now, count: 0 };
+    piAuthAttempts.set(clientIp, entry);
+  }
+
+  if (entry.count >= PI_AUTH_MAX_ATTEMPTS) {
+    const retryAfterSeconds = Math.max(
+      1,
+      Math.ceil((PI_AUTH_WINDOW_MS - (now - entry.windowStartedAt)) / 1000),
+    );
+    res.setHeader("Retry-After", String(retryAfterSeconds));
+    res.status(429).json({ error: "Too many sign-in attempts. Please try again later." });
+    return;
+  }
+
+  entry.count += 1;
+  next();
+}
+
+router.post("/auth/pi", limitPiAuthAttempts, async (req, res): Promise<void> => {
   const { accessToken } = req.body as {
     accessToken?: string;
   };
@@ -26,6 +65,7 @@ router.post("/auth/pi", async (req, res): Promise<void> => {
         headers: {
           Authorization: `Bearer ${accessToken}`,
         },
+        signal: AbortSignal.timeout(10_000),
       },
     );
 
@@ -153,6 +193,12 @@ router.post("/auth/pi", async (req, res): Promise<void> => {
       },
     });
   } catch (err) {
+    if (err instanceof Error && err.name === "TimeoutError") {
+      logger.warn({ stage: authStage }, "Pi authentication request timed out");
+      res.status(504).json({ error: "Pi authentication timed out. Please try again." });
+      return;
+    }
+
     logger.error(
       { stage: authStage, err },
       "Pi authentication error",
