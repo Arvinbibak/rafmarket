@@ -12,9 +12,9 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
   const [, setLocation] = useLocation();
   const { data: cart } = useGetCart({ query: { queryKey: getGetCartQueryKey(), enabled: !!user } });
 
-  const handleLogout = () => {
-    logout();
-    setLocation('/');
+  const handleLogout = async () => {
+    const didLogout = await logout();
+    if (didLogout) setLocation('/');
   };
 
   return (
