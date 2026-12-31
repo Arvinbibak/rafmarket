@@ -152,11 +152,11 @@ router.get("/admin/escrow/report", requireAuth, requireAdmin, async (_req, res):
       currency,
       coalesce(sum(gross_amount::numeric) FILTER (WHERE status NOT IN ('released','refunded')), 0)::text AS "heldGross",
       coalesce(sum(commission_amount::numeric) FILTER (WHERE status NOT IN ('released','refunded')), 0)::text AS "platformCommissionHeld",
-      coalesce(sum(seller_amount::numeric) FILTER (WHERE status IN ('held','release_requested','release_submitted','disputed','manual_review')), 0)::text AS "sellerFundsHeld",
+      coalesce(sum(seller_amount::numeric) FILTER (WHERE status IN ('held','release_requested','release_submitted','refund_requested','refund_submitted','disputed','manual_review')), 0)::text AS "sellerFundsHeld",
       coalesce(sum(seller_amount::numeric) FILTER (WHERE status = 'release_requested'), 0)::text AS "readyForRelease",
       coalesce(sum(seller_amount::numeric) FILTER (WHERE status = 'released'), 0)::text AS "sellerFundsReleased",
       coalesce(sum(gross_amount::numeric) FILTER (WHERE status = 'refunded'), 0)::text AS "refunded",
-      count(*) FILTER (WHERE status IN ('held','disputed','manual_review'))::int AS "heldPackages",
+      count(*) FILTER (WHERE status IN ('held','refund_requested','refund_submitted','disputed','manual_review'))::int AS "heldPackages",
       count(*) FILTER (WHERE status = 'release_requested')::int AS "releaseRequests",
       count(*) FILTER (WHERE status = 'refund_requested')::int AS "refundRequests"
     FROM escrow_ledger
