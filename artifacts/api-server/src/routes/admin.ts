@@ -134,4 +134,52 @@ router.patch("/admin/commission", requireAuth, requireAdmin, async (req, res): P
   res.json({ success: true, commissionPercent: Number(setting.value) });
 });
 
+
+// GET /admin/commission/report
+// Recognized platform commission: paid seller packages only. This is an accounting
+// report, not a wallet balance and not evidence of an on-chain payout.
+router.get("/admin/commission/report", requireAuth, requireAdmin, async (_req, res): Promise<void> => {
+  const totals = await db.execute(sql`
+    SELECT
+      so.currency,
+      coalesce(sum(so.subtotal::numeric), 0)::text AS "grossSales",
+      coalesce(sum(so.commission_amount::numeric), 0)::text AS "commissionEarned",
+      coalesce(sum(so.seller_amount::numeric), 0)::text AS "sellerShare",
+      count(DISTINCT so.order_id)::int AS "paidOrders",
+      count(so.id)::int AS "paidPackages"
+    FROM seller_orders so
+    INNER JOIN orders o ON o.id = so.order_id
+    WHERE o.status = 'paid'
+      AND so.status = 'paid'
+    GROUP BY so.currency
+    ORDER BY so.currency
+  `);
+
+  const recent = await db.execute(sql`
+    SELECT
+      so.id AS "sellerOrderId",
+      so.order_id AS "orderId",
+      so.subtotal::text AS subtotal,
+      so.commission_percent::text AS "commissionPercent",
+      so.commission_amount::text AS "commissionAmount",
+      so.seller_amount::text AS "sellerAmount",
+      so.currency,
+      o.created_at AS "paidOrderCreatedAt",
+      o.pi_txid AS txid
+    FROM seller_orders so
+    INNER JOIN orders o ON o.id = so.order_id
+    WHERE o.status = 'paid'
+      AND so.status = 'paid'
+    ORDER BY o.created_at DESC, so.id DESC
+    LIMIT 20
+  `);
+
+  res.json({
+    currencies: totals.rows,
+    recent: recent.rows,
+    accountingOnly: true,
+    payoutAutomationEnabled: false,
+  });
+});
+
 export default router;
