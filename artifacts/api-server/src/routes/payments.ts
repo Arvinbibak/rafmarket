@@ -9,6 +9,7 @@ import {
   db,
   ordersTable,
   sellerOrdersTable,
+  escrowLedgerTable,
   paymentsTable,
   productsTable,
 } from "@workspace/db";
@@ -1046,6 +1047,25 @@ router.post(
         await tx.update(sellerOrdersTable)
           .set({ status: "paid" })
           .where(eq(sellerOrdersTable.orderId, order.id));
+
+        // Create one immutable accounting hold per seller package only after
+        // Pi confirms the U2A payment and the local order commits as paid.
+        const paidPackages = await tx.select().from(sellerOrdersTable)
+          .where(eq(sellerOrdersTable.orderId, order.id));
+        if (paidPackages.length === 0) {
+          throw new Error("PAID_ORDER_HAS_NO_SELLER_PACKAGES");
+        }
+        await tx.insert(escrowLedgerTable).values(paidPackages.map((pkg) => ({
+          sellerOrderId: pkg.id,
+          orderId: pkg.orderId,
+          sellerId: pkg.sellerId,
+          currency: pkg.currency,
+          grossAmount: pkg.subtotal,
+          commissionPercent: pkg.commissionPercent,
+          commissionAmount: pkg.commissionAmount,
+          sellerAmount: pkg.sellerAmount,
+          status: "held",
+        }))).onConflictDoNothing({ target: escrowLedgerTable.sellerOrderId });
         return true;
       });
 
