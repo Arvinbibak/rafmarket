@@ -3,7 +3,7 @@ import { useGetOrder, getGetOrderQueryKey } from '@workspace/api-client-react';
 import { Link } from 'wouter';
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { ChevronLeft, Package, MapPin, CreditCard } from 'lucide-react';
+import { ChevronLeft, Package, MapPin, CreditCard, Plus, Minus, Trash2, Loader2, ShoppingBag } from 'lucide-react';
 import { format } from 'date-fns';
 
 export default function OrderDetail() {
@@ -12,11 +12,88 @@ export default function OrderDetail() {
   const queryClient = useQueryClient();
   const [packageBusy, setPackageBusy] = useState<Record<number, boolean>>({});
   const [disputeReasons, setDisputeReasons] = useState<Record<number, string>>({});
+
   const [packageMessage, setPackageMessage] = useState('');
+  const [showProductPicker, setShowProductPicker] = useState(false);
+  const [availableProducts, setAvailableProducts] = useState<Array<{ id: number; name: string; price: number; stock: number; imageUrls?: string[] }>>([]);
+  const [selectedProductId, setSelectedProductId] = useState('');
+  const [addQuantity, setAddQuantity] = useState(1);
+  const [loadingProducts, setLoadingProducts] = useState(false);
+  const [itemsBusy, setItemsBusy] = useState(false);
+  const [itemsMessage, setItemsMessage] = useState('');
+
 
   const { data: order, isLoading } = useGetOrder(id || '', {
     query: { queryKey: getGetOrderQueryKey(id || ''), enabled: !!id }
   });
+
+
+  const openProductPicker = async () => {
+    setShowProductPicker(true);
+    if (availableProducts.length > 0) return;
+    setLoadingProducts(true);
+    setItemsMessage('');
+    try {
+      const response = await fetch('/api/products?limit=100', { credentials: 'same-origin' });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Could not load products.');
+      const products = Array.isArray(data.products) ? data.products : [];
+      setAvailableProducts(products.filter((product: any) => product.status === 'active' && product.currency === 'Pi' && product.stock > 0));
+      if (products[0]?.id) setSelectedProductId(String(products[0].id));
+    } catch (error) {
+      setItemsMessage(error instanceof Error ? error.message : 'Could not load products.');
+    } finally {
+      setLoadingProducts(false);
+    }
+  };
+
+  const updateOrderItem = async (productId: number, quantity: number) => {
+    if (!id) return;
+    setItemsBusy(true);
+    setItemsMessage('');
+    try {
+      const response = await fetch(`/api/orders/${id}/items/${productId}`, {
+        method: 'PATCH',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ quantity }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Could not update order item.');
+      await queryClient.invalidateQueries({ queryKey: getGetOrderQueryKey(id) });
+    } catch (error) {
+      setItemsMessage(error instanceof Error ? error.message : 'Could not update order item.');
+    } finally {
+      setItemsBusy(false);
+    }
+  };
+
+  const removeOrderItem = async (productId: number) => {
+    if (!id) return;
+    setItemsBusy(true);
+    setItemsMessage('');
+    try {
+      const response = await fetch(`/api/orders/${id}/items/${productId}`, {
+        method: 'DELETE',
+        credentials: 'same-origin',
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Could not remove product.');
+      await queryClient.invalidateQueries({ queryKey: getGetOrderQueryKey(id) });
+    } catch (error) {
+      setItemsMessage(error instanceof Error ? error.message : 'Could not remove product.');
+    } finally {
+      setItemsBusy(false);
+    }
+  };
+
+  const addSelectedProduct = async () => {
+    const productId = Number(selectedProductId);
+    if (!id || !Number.isInteger(productId) || productId <= 0) return;
+    const existing = order?.items.find((item) => item.productId === productId);
+    await updateOrderItem(productId, (existing?.quantity ?? 0) + addQuantity);
+    setShowProductPicker(false);
+  };
 
   const packageAction = async (sellerOrderId: number, action: 'confirm-delivery' | 'dispute') => {
     const reason = disputeReasons[sellerOrderId]?.trim() ?? '';
@@ -206,6 +283,85 @@ export default function OrderDetail() {
           <p className="p-6 text-sm text-muted-foreground">Seller breakdown is not available for this older order.</p>
         )}
       </div>
+
+
+      {order.status === 'pending' && (
+        <section className="bg-card border border-border mb-8">
+          <div className="p-5 sm:p-6 border-b border-border flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-semibold">Edit unpaid order</h2>
+              <p className="text-sm text-muted-foreground mt-1">Add products or change quantities before starting Pi payment.</p>
+            </div>
+            <button type="button" onClick={openProductPicker} disabled={itemsBusy || loadingProducts}
+              className="inline-flex items-center justify-center gap-2 rounded-md bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground disabled:opacity-50">
+              <Plus className="w-4 h-4" /> Add products
+            </button>
+          </div>
+          {itemsMessage && <p className="px-5 sm:px-6 pt-4 text-sm text-destructive" role="status">{itemsMessage}</p>}
+          {showProductPicker && (
+            <div className="p-5 sm:p-6 border-b border-border space-y-3">
+              {loadingProducts ? (
+                <p className="text-sm text-muted-foreground flex items-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /> Loading products...</p>
+              ) : availableProducts.length === 0 ? (
+                <p className="text-sm text-muted-foreground">No available Pi products found.</p>
+              ) : (
+                <div className="flex flex-col sm:flex-row gap-3">
+                  <select value={selectedProductId} onChange={(event) => setSelectedProductId(event.target.value)}
+                    className="min-w-0 flex-1 h-11 rounded-md border border-border bg-background px-3 text-sm">
+                    {availableProducts.map((product) => (
+                      <option key={product.id} value={String(product.id)}>
+                        {product.name} · {product.price} π · Stock {product.stock}
+                      </option>
+                    ))}
+                  </select>
+                  <div className="flex items-center gap-2">
+                    <label className="text-sm text-muted-foreground" htmlFor="add-order-quantity">Qty</label>
+                    <input id="add-order-quantity" type="number" min="1" max="99" value={addQuantity}
+                      onChange={(event) => setAddQuantity(Math.max(1, Math.min(99, Number(event.target.value) || 1)))}
+                      className="w-20 h-11 rounded-md border border-border bg-background px-3 text-sm" />
+                    <button type="button" onClick={addSelectedProduct} disabled={itemsBusy || !selectedProductId}
+                      className="h-11 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground disabled:opacity-50">
+                      {itemsBusy ? 'Saving...' : 'Add to order'}
+                    </button>
+                    <button type="button" onClick={() => setShowProductPicker(false)} className="h-11 rounded-md border border-border px-3 text-sm">Close</button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+          <div className="p-5 sm:p-6 space-y-3">
+            {order.items.map((item) => (
+              <div key={item.productId} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-md border border-border p-3">
+                <div className="min-w-0">
+                  <p className="font-medium truncate">{item.productName}</p>
+                  <p className="text-xs text-muted-foreground">{item.price} π each · {item.price * item.quantity} π</p>
+                </div>
+                <div className="flex items-center justify-between sm:justify-end gap-2">
+                  <div className="flex items-center border border-border rounded-md h-9">
+                    <button type="button" aria-label="Decrease quantity" disabled={itemsBusy || item.quantity <= 1}
+                      onClick={() => updateOrderItem(item.productId, item.quantity - 1)}
+                      className="w-9 h-full flex items-center justify-center disabled:opacity-40"><Minus className="w-3.5 h-3.5" /></button>
+                    <span className="w-8 text-center text-sm tabular-nums">{item.quantity}</span>
+                    <button type="button" aria-label="Increase quantity" disabled={itemsBusy}
+                      onClick={() => updateOrderItem(item.productId, item.quantity + 1)}
+                      className="w-9 h-full flex items-center justify-center disabled:opacity-40"><Plus className="w-3.5 h-3.5" /></button>
+                  </div>
+                  <button type="button" disabled={itemsBusy || order.items.length === 1}
+                    onClick={() => removeOrderItem(item.productId)}
+                    title={order.items.length === 1 ? 'An order must keep at least one product' : 'Remove product'}
+                    className="h-9 w-9 inline-flex items-center justify-center rounded-md border border-destructive/30 text-destructive disabled:opacity-30">
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="px-5 sm:px-6 py-4 border-t border-border flex items-center justify-between">
+            <span className="text-sm text-muted-foreground">Updated order total</span>
+            <strong className="font-mono text-lg text-primary">{order.total} π</strong>
+          </div>
+        </section>
+      )}
 
       <div className="bg-card border border-border">
         <div className="p-6 border-b border-border bg-muted/20">
