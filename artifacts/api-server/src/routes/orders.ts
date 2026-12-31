@@ -3,7 +3,6 @@ import {
   db,
   ordersTable,
   sellerOrdersTable,
-  platformSettingsTable,
   cartItemsTable,
   productsTable,
   paymentsTable,
@@ -529,14 +528,7 @@ router.post(
        Create order.
        ----------------------------------------------------- */
 
-    const [commissionSetting] = await db
-      .select()
-      .from(platformSettingsTable)
-      .where(eq(platformSettingsTable.key, "commission_percent"))
-      .limit(1);
-    const commissionPercent = commissionSetting
-      ? Number(commissionSetting.value)
-      : 5;
+    const commissionPercent = 5;
 
     if (!Number.isFinite(commissionPercent) || commissionPercent < 0 || commissionPercent > 30) {
       res.status(500).json({ error: "Marketplace commission setting is invalid" });
@@ -759,9 +751,7 @@ async function mutatePendingOrderItem(req: Request, res: Response, remove: boole
 
       const total = nextItems.reduce((sum, item) => sum + item.price * item.quantity, 0);
       if (!Number.isFinite(total) || total <= 0) throw new Error("INVALID_ORDER_TOTAL");
-      const [commissionSetting] = await tx.select().from(platformSettingsTable)
-        .where(eq(platformSettingsTable.key, "commission_percent")).limit(1);
-      const commissionPercent = commissionSetting ? Number(commissionSetting.value) : 5;
+      const commissionPercent = 5;
       if (!Number.isFinite(commissionPercent) || commissionPercent < 0 || commissionPercent > 30) throw new Error("INVALID_COMMISSION");
 
       await tx.delete(sellerOrdersTable).where(eq(sellerOrdersTable.orderId, order.id));

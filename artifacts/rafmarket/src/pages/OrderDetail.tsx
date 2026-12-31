@@ -348,11 +348,16 @@ export default function OrderDetail() {
               <span className="text-muted-foreground">Shipping</span>
               <span className="font-mono">0 π</span>
             </div>
+            <div className="flex justify-between">
+              <span className="text-muted-foreground">RAFMARKET buyer fee</span>
+              <span className="font-mono">0 π</span>
+            </div>
           </div>
           <div className="border-t pt-4 flex justify-between font-medium text-lg">
             <span>Total</span>
             <span className="font-mono text-primary font-bold">{order.total} π</span>
           </div>
+          <p className="mt-3 text-xs text-muted-foreground">Pi Network may charge a separate network fee. RAFMARKET does not add a buyer fee.</p>
         </div>
       </div>
 

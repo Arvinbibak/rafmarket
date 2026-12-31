@@ -153,7 +153,7 @@ export default function Admin() {
           <div>
             <h2 className="text-lg font-medium tracking-tight mb-2">Marketplace Commission</h2>
             <p className="text-sm text-muted-foreground">
-              Default commission for new orders. Allowed range: 0% to 30%.
+              Fixed launch policy: 5% seller commission. Buyers pay no RAFMARKET platform fee; Pi Network's network fee is separate.
             </p>
           </div>
           <div className="flex items-center gap-3">
@@ -167,7 +167,7 @@ export default function Admin() {
                 step="0.1"
                 value={commissionPercent}
                 onChange={(event) => setCommissionPercent(event.target.value)}
-                disabled={commissionLoading || commissionSaving}
+                disabled
                 className="w-24 rounded-md border border-border bg-background px-3 py-2 text-right font-mono"
               />
               <span className="text-muted-foreground">%</span>
@@ -175,10 +175,10 @@ export default function Admin() {
             <button
               type="button"
               onClick={saveCommission}
-              disabled={commissionLoading || commissionSaving}
+              disabled
               className="rounded-md bg-primary px-4 py-2 text-primary-foreground disabled:opacity-50"
             >
-              {commissionSaving ? 'Saving...' : 'Save'}
+              Fixed at 5%
             </button>
           </div>
         </div>
@@ -186,7 +186,7 @@ export default function Admin() {
           <p className="mt-3 text-sm text-muted-foreground" role="status">{commissionMessage}</p>
         )}
         <p className="mt-3 text-xs text-muted-foreground">
-          Example: on a 100 Pi sale, a 5% commission is 5 Pi and the seller share is 95 Pi.
+          Example: on a 100 Pi sale, the seller commission is 5 Pi and the seller share is 95 Pi. No platform fee is added to the buyer's checkout total.
         </p>
         <p className="mt-2 text-xs text-amber-600 dark:text-amber-400">
           Accounting only: seller payouts and buyer refunds are not transferred automatically yet.

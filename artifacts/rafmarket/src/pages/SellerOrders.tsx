@@ -145,9 +145,10 @@ export default function SellerOrders() {
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 border-y border-border py-4 mb-5 text-sm">
                 <div><p className="text-muted-foreground">Package subtotal</p><p className="font-mono font-medium">{order.subtotal} {order.currency === 'Pi' ? 'π' : order.currency}</p></div>
-                <div><p className="text-muted-foreground">Marketplace fee ({order.commissionPercent}%)</p><p className="font-mono">{order.commissionAmount} {order.currency === 'Pi' ? 'π' : order.currency}</p></div>
+                <div><p className="text-muted-foreground">Seller commission ({order.commissionPercent}%)</p><p className="font-mono">{order.commissionAmount} {order.currency === 'Pi' ? 'π' : order.currency}</p></div>
                 <div><p className="text-muted-foreground">Seller share (not yet paid)</p><p className="font-mono font-bold">{order.sellerAmount} {order.currency === 'Pi' ? 'π' : order.currency}</p></div>
               </div>
+              <p className="mb-5 text-xs text-muted-foreground">Buyers pay no RAFMARKET platform fee. Any Pi Network transaction fee is separate. The seller share shown above is an accounting amount and has not been transferred automatically.</p>
 
               <div className="mb-5">
                 <p className="text-sm font-medium mb-1">Delivery address</p>

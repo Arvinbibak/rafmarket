@@ -104,53 +104,34 @@ router.get("/admin/users", requireAuth, requireAdmin, async (_req, res): Promise
 
  
 // GET /admin/commission
-// Returns the current marketplace commission. Five percent is the safe default.
+// Launch policy: 5% seller commission; no RAFMARKET buyer fee.
 router.get("/admin/commission", requireAuth, requireAdmin, async (_req, res): Promise<void> => {
-  const [setting] = await db
-    .select()
-    .from(platformSettingsTable)
-    .where(eq(platformSettingsTable.key, "commission_percent"))
-    .limit(1);
-
-  res.json({
-    commissionPercent: setting ? Number(setting.value) : 5,
-  });
+  res.json({ commissionPercent: 5 });
 });
 
 // PATCH /admin/commission
-// Only administrators may change the rate. Keep the value bounded and numeric.
+// Keep the launch commission fixed at 5%; changes require a reviewed code change.
 router.patch("/admin/commission", requireAuth, requireAdmin, async (req, res): Promise<void> => {
   const rawValue = (req.body as { commissionPercent?: unknown })?.commissionPercent;
   const commissionPercent =
     typeof rawValue === "number" ? rawValue :
     typeof rawValue === "string" && rawValue.trim() !== "" ? Number(rawValue) : NaN;
 
-  if (!Number.isFinite(commissionPercent) || commissionPercent < 0 || commissionPercent > 30) {
-    res.status(400).json({
-      error: "commissionPercent must be a number between 0 and 30",
-    });
+  if (commissionPercent !== 5) {
+    res.status(400).json({ error: "The launch seller commission is fixed at 5%" });
     return;
   }
 
   const [setting] = await db
     .insert(platformSettingsTable)
-    .values({
-      key: "commission_percent",
-      value: commissionPercent.toFixed(4),
-    })
+    .values({ key: "commission_percent", value: "5.0000" })
     .onConflictDoUpdate({
       target: platformSettingsTable.key,
-      set: {
-        value: commissionPercent.toFixed(4),
-        updatedAt: new Date(),
-      },
+      set: { value: "5.0000", updatedAt: new Date() },
     })
     .returning();
 
-  res.json({
-    success: true,
-    commissionPercent: Number(setting.value),
-  });
+  res.json({ success: true, commissionPercent: Number(setting.value) });
 });
 
 export default router;
