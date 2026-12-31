@@ -225,6 +225,8 @@ export default function OrderDetail() {
     );
   }
 
+  const hasActivePaymentAttempt = ['pending', 'approved'].includes((order as any).paymentStatus ?? '');
+
   return (
     <div className="container mx-auto px-4 py-12 max-w-4xl">
       <Link href="/orders" className="inline-flex items-center text-sm text-muted-foreground hover:text-foreground mb-8 transition-colors">
@@ -250,13 +252,19 @@ export default function OrderDetail() {
         <div className="mb-6 rounded-lg border border-primary/30 bg-primary/5 p-4 sm:p-5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <p className="font-semibold">Payment is not complete</p>
-              <p className="text-sm text-muted-foreground mt-1">Continue this order through the official Pi Wallet approval. RAFMARKET never asks for your 24-word wallet passphrase.</p>
+              <p className="font-semibold">{hasActivePaymentAttempt ? 'An existing Pi payment attempt needs recovery' : 'Payment is not complete'}</p>
+              <p className="text-sm text-muted-foreground mt-1">
+                {hasActivePaymentAttempt
+                  ? 'A Pi payment attempt is already recorded for this order. To prevent a duplicate charge, RAFMARKET has disabled a second attempt until Pi confirms the previous one is cancelled or completed.'
+                  : 'Continue this order through the official Pi Wallet approval. RAFMARKET never asks for your 24-word wallet passphrase.'}
+              </p>
             </div>
-            <button type="button" onClick={continuePiPayment} disabled={paymentBusy}
-              className="inline-flex items-center justify-center gap-2 rounded-md bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground disabled:opacity-50">
-              {paymentBusy ? <><span className="animate-spin">◌</span> {paymentMessage || 'Opening Pi...'}</> : <><CreditCard className="w-4 h-4" /> Continue Pi Payment</>}
-            </button>
+            {!hasActivePaymentAttempt && (
+              <button type="button" onClick={continuePiPayment} disabled={paymentBusy}
+                className="inline-flex items-center justify-center gap-2 rounded-md bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground disabled:opacity-50">
+                {paymentBusy ? <><span className="animate-spin">◌</span> {paymentMessage || 'Opening Pi...'}</> : <><CreditCard className="w-4 h-4" /> Continue Pi Payment</>}
+              </button>
+            )}
           </div>
           {paymentMessage && <p className="mt-3 text-sm text-muted-foreground" role="status">{paymentMessage}</p>}
         </div>
