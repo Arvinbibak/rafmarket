@@ -199,6 +199,8 @@ export interface SellerOrderSummary {
   shippingCarrier?: string | null;
   disputeReason?: string | null;
   disputeResolution?: string | null;
+  escrowStatus?: string;
+  escrowBuyerConfirmedAt?: string | null;
 }
 
 export interface Order {
