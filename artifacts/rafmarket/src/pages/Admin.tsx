@@ -23,6 +23,9 @@ export default function Admin() {
   const [commissionReport, setCommissionReport] = useState<any>(null);
   const [commissionReportLoading, setCommissionReportLoading] = useState(true);
   const [commissionReportError, setCommissionReportError] = useState('');
+  const [escrowReport, setEscrowReport] = useState<any>(null);
+  const [escrowReportLoading, setEscrowReportLoading] = useState(true);
+  const [escrowReportError, setEscrowReportError] = useState('');
 
 
   const { data: stats, isLoading: isStatsLoading } = useGetAdminStats({
@@ -70,6 +73,18 @@ export default function Admin() {
       .finally(() => setDisputesLoading(false));
   }, [user?.role]);
 
+
+  useEffect(() => {
+    if (user?.role !== 'admin') return;
+    fetchWithAuth('/api/admin/escrow/report', { credentials: 'same-origin' })
+      .then(async (response) => {
+        if (!response.ok) throw new Error('Could not load the escrow ledger.');
+        return response.json();
+      })
+      .then((data) => setEscrowReport(data))
+      .catch((error: Error) => setEscrowReportError(error.message))
+      .finally(() => setEscrowReportLoading(false));
+  }, [user?.role]);
 
   useEffect(() => {
     if (user?.role !== 'admin') return;
@@ -209,6 +224,72 @@ export default function Admin() {
         </p>
       </section>
 
+
+      <section className="bg-card border border-border p-6 mb-8">
+        <div className="mb-5">
+          <h2 className="text-lg font-medium tracking-tight mb-1">Escrow & Seller Payouts</h2>
+          <p className="text-sm text-muted-foreground">Buyer confirmation creates a release request. Pi remains in RAFMARKET custody until an actual payout transaction is verified.</p>
+          <p className="text-xs text-amber-600 dark:text-amber-400 mt-1">Accounting and custody tracking only. No automatic payout or refund is enabled. Pi documents A2U payments as Testnet-only.</p>
+        </div>
+        {escrowReportLoading ? (
+          <p className="text-sm text-muted-foreground">Loading escrow ledger...</p>
+        ) : escrowReportError ? (
+          <p className="text-sm text-destructive" role="alert">{escrowReportError}</p>
+        ) : !escrowReport?.currencies?.length ? (
+          <p className="text-sm text-muted-foreground">No escrow entries yet. Previously paid orders are not retroactively changed.</p>
+        ) : (
+          <>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
+              {escrowReport.currencies.map((item: any) => (
+                <div key={item.currency} className="border border-border p-3">
+                  <p className="text-xs text-muted-foreground">Funds held · {item.currency}</p>
+                  <p className="text-xl font-mono font-semibold">{Number(item.heldGross).toLocaleString()} π</p>
+                  <p className="text-xs text-muted-foreground mt-1">Seller funds: {Number(item.sellerFundsHeld).toLocaleString()} π</p>
+                </div>
+              ))}
+              {escrowReport.currencies.map((item: any) => (
+                <div key={item.currency + '-ready'} className="border border-border p-3">
+                  <p className="text-xs text-muted-foreground">Ready for release</p>
+                  <p className="text-xl font-mono font-semibold">{Number(item.readyForRelease).toLocaleString()} π</p>
+                  <p className="text-xs text-muted-foreground mt-1">{item.releaseRequests} package(s)</p>
+                </div>
+              ))}
+              {escrowReport.currencies.map((item: any) => (
+                <div key={item.currency + '-commission'} className="border border-border p-3">
+                  <p className="text-xs text-muted-foreground">Platform commission held</p>
+                  <p className="text-xl font-mono font-semibold">{Number(item.platformCommissionHeld).toLocaleString()} π</p>
+                </div>
+              ))}
+              {escrowReport.currencies.map((item: any) => (
+                <div key={item.currency + '-released'} className="border border-border p-3">
+                  <p className="text-xs text-muted-foreground">Seller payouts confirmed</p>
+                  <p className="text-xl font-mono font-semibold">{Number(item.sellerFundsReleased).toLocaleString()} π</p>
+                </div>
+              ))}
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm text-left">
+                <thead className="text-xs text-muted-foreground uppercase bg-muted/30">
+                  <tr><th className="px-3 py-3 font-medium">Order / Package</th><th className="px-3 py-3 font-medium">Seller</th><th className="px-3 py-3 font-medium">Gross</th><th className="px-3 py-3 font-medium">Commission</th><th className="px-3 py-3 font-medium">Seller amount</th><th className="px-3 py-3 font-medium">Escrow state</th><th className="px-3 py-3 font-medium">Release TXID</th></tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {(escrowReport.entries ?? []).map((entry: any) => (
+                    <tr key={entry.id}>
+                      <td className="px-3 py-3 font-mono">#{String(entry.orderId).padStart(6, '0')} / {entry.sellerOrderId}</td>
+                      <td className="px-3 py-3">@{entry.sellerUsername || 'unknown'}</td>
+                      <td className="px-3 py-3 font-mono">{Number(entry.grossAmount).toLocaleString()} π</td>
+                      <td className="px-3 py-3 font-mono">{Number(entry.commissionAmount).toLocaleString()} π</td>
+                      <td className="px-3 py-3 font-mono">{Number(entry.sellerAmount).toLocaleString()} π</td>
+                      <td className="px-3 py-3 capitalize">{String(entry.status).replaceAll('_', ' ')}</td>
+                      <td className="px-3 py-3 font-mono text-xs">{entry.releaseTxid || '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+      </section>
 
       <section className="bg-card border border-border p-6 mb-8">
         <div className="mb-5">
