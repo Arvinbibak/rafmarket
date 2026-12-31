@@ -1016,6 +1016,52 @@ router.post(
 /* POST /payments/pi/cancel                                                   */
 /* -------------------------------------------------------------------------- */
 
+router.get("/payments/pi/recovery/:orderId", requireAuth, async (req: Request, res: Response): Promise<void> => {
+  const orderId = parsePositiveInteger(req.params.orderId);
+  if (!orderId) { res.status(400).json({ error: "Valid orderId is required" }); return; }
+  const [order] = await db.select().from(ordersTable).where(and(eq(ordersTable.id, orderId), eq(ordersTable.userId, req.user!.id)));
+  if (!order) { res.status(404).json({ error: "Order not found" }); return; }
+  if (order.status === "paid") { res.json({ status: "paid" }); return; }
+  if (order.status !== "pending") { res.status(409).json({ error: "Order is not awaiting payment" }); return; }
+  const [payment] = await db.select().from(paymentsTable).where(and(eq(paymentsTable.orderId, order.id), eq(paymentsTable.userId, req.user!.id), eq(paymentsTable.method, "pi"))).limit(1);
+  if (!payment || !payment.providerPaymentId) { res.json({ status: "no_attempt" }); return; }
+  try {
+    const url = PI_API_BASE + "/payments/" + encodeURIComponent(payment.providerPaymentId);
+    const response = await piFetch(url, { method: "GET", headers: getPiHeaders(), signal: AbortSignal.timeout(10000) });
+    const parsed = parseJson(await response.text()); const p = parsed && typeof parsed === "object" ? parsed as PiPaymentResponse : null;
+    const meta = p?.metadata && typeof p.metadata === "object" ? p.metadata as Record<string, unknown> : null;
+    if (!response.ok || !p || p.identifier !== payment.providerPaymentId || !req.user!.piUid || p.user_uid !== req.user!.piUid || !meta || Number(meta.orderId) !== order.id || Math.abs(Number(p.amount) - Number(order.total)) > 0.00000001) { res.status(502).json({ error: "Pi could not verify this attempt. No changes were made." }); return; }
+    const txid = p.transaction?.txid ?? null;
+    if (p.status?.developer_completed && p.status?.transaction_verified && txid) { res.json({ status: "needs_completion", paymentId: payment.providerPaymentId, txid }); return; }
+    if (p.status?.cancelled || p.status?.user_cancelled) { await db.update(paymentsTable).set({ status: "cancelled" }).where(eq(paymentsTable.id, payment.id)); res.json({ status: "cancelled" }); return; }
+    if (txid || p.status?.transaction_verified) { res.json({ status: "submitted", txid }); return; }
+    res.json({ status: "not_submitted", canCancelAndRetry: true });
+  } catch (error) { logger.error({ err: error, orderId }, "Pi recovery lookup failed"); res.status(502).json({ error: "Could not check the previous payment with Pi." }); }
+});
+
+router.post("/payments/pi/recovery/:orderId/cancel-and-retry", requireAuth, async (req: Request, res: Response): Promise<void> => {
+  const orderId = parsePositiveInteger(req.params.orderId);
+  if (!orderId) { res.status(400).json({ error: "Valid orderId is required" }); return; }
+  const [order] = await db.select().from(ordersTable).where(and(eq(ordersTable.id, orderId), eq(ordersTable.userId, req.user!.id)));
+  if (!order || order.status !== "pending") { res.status(404).json({ error: "Pending order not found" }); return; }
+  const [payment] = await db.select().from(paymentsTable).where(and(eq(paymentsTable.orderId, order.id), eq(paymentsTable.userId, req.user!.id), eq(paymentsTable.method, "pi"))).limit(1);
+  if (!payment?.providerPaymentId || !["pending", "approved"].includes(payment.status)) { res.status(409).json({ error: "No active Pi attempt to cancel" }); return; }
+  try {
+    const url = PI_API_BASE + "/payments/" + encodeURIComponent(payment.providerPaymentId);
+    const read = await piFetch(url, { method: "GET", headers: getPiHeaders(), signal: AbortSignal.timeout(10000) });
+    const parsed = parseJson(await read.text()); const p = parsed && typeof parsed === "object" ? parsed as PiPaymentResponse : null;
+    const meta = p?.metadata && typeof p.metadata === "object" ? p.metadata as Record<string, unknown> : null;
+    if (!read.ok || !p || p.identifier !== payment.providerPaymentId || !req.user!.piUid || p.user_uid !== req.user!.piUid || !meta || Number(meta.orderId) !== order.id || Math.abs(Number(p.amount) - Number(order.total)) > 0.00000001) { res.status(502).json({ error: "Pi could not verify this attempt. Nothing was cancelled." }); return; }
+    if (p.transaction?.txid || p.status?.transaction_verified) { res.status(409).json({ error: "This payment was submitted to the blockchain and must be recovered, not cancelled.", status: "submitted", txid: p.transaction?.txid ?? null }); return; }
+    if (!(p.status?.cancelled || p.status?.user_cancelled)) { const cancel = await piFetch(url + "/cancel", { method: "POST", headers: getPiHeaders(), signal: AbortSignal.timeout(10000) }); await cancel.text(); if (!cancel.ok) { res.status(409).json({ error: "Pi has not confirmed cancellation. The order remains locked." }); return; } }
+    const check = await piFetch(url, { method: "GET", headers: getPiHeaders(), signal: AbortSignal.timeout(10000) });
+    const cp = parseJson(await check.text()); const confirmed = cp && typeof cp === "object" ? cp as PiPaymentResponse : null;
+    if (!check.ok || !confirmed || !(confirmed.status?.cancelled || confirmed.status?.user_cancelled) || confirmed.transaction?.txid || confirmed.status?.transaction_verified) { res.status(409).json({ error: "Pi has not confirmed safe cancellation. The order remains locked." }); return; }
+    const [updated] = await db.update(paymentsTable).set({ status: "cancelled" }).where(eq(paymentsTable.id, payment.id)).returning({ id: paymentsTable.id });
+    if (!updated) { res.status(409).json({ error: "Payment state changed. Refresh the order." }); return; }
+    res.json({ success: true, status: "cancelled", canRetry: true });
+  } catch (error) { logger.error({ err: error, orderId }, "Safe Pi retry cancellation failed"); res.status(502).json({ error: "Could not safely cancel the previous payment. No new payment was created." }); }
+});
 router.post(
   "/payments/pi/cancel",
   requireAuth,
