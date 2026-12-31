@@ -14,7 +14,11 @@ router.get("/admin/stats", requireAuth, requireAdmin, async (_req, res): Promise
     db.select({ total: sql<number>`coalesce(sum(total::numeric), 0)::float` }).from(ordersTable).where(and(eq(ordersTable.status, "paid"), eq(ordersTable.currency, "Pi"))),
     db.select({ count: sql<number>`count(*)::int` }).from(ordersTable).where(eq(ordersTable.status, "pending")),
     db.select({ count: sql<number>`count(*)::int` }).from(productsTable).where(eq(productsTable.status, "active")),
-    db.select().from(ordersTable).orderBy(desc(ordersTable.createdAt)).limit(5),
+    db.select({ order: ordersTable, buyerUsername: usersTable.piUsername })
+      .from(ordersTable)
+      .leftJoin(usersTable, eq(ordersTable.userId, usersTable.id))
+      .orderBy(desc(ordersTable.createdAt))
+      .limit(5),
     db.select({
       status: ordersTable.status,
       count: sql<number>`count(*)::int`,
@@ -30,15 +34,15 @@ router.get("/admin/stats", requireAuth, requireAdmin, async (_req, res): Promise
     FROM orders
     WHERE status = 'paid'
       AND currency = 'Pi'
-      AND created_at >= now() - interval '7 days'
+      AND created_at >= now() - interval '30 days'
     GROUP BY date
     ORDER BY date
   `);
 
-  const recentOrders = recentOrderRows.map((order) => ({
+  const recentOrders = recentOrderRows.map(({ order, buyerUsername }) => ({
     id: order.id,
     userId: order.userId,
-    buyerUsername: null,
+    buyerUsername: buyerUsername ?? null,
     items: order.items,
     total: parseFloat(order.total),
     currency: order.currency,
@@ -68,13 +72,16 @@ router.get("/admin/stats", requireAuth, requireAdmin, async (_req, res): Promise
 router.get("/admin/orders", requireAuth, requireAdmin, async (req, res): Promise<void> => {
   const { status } = req.query as { status?: string };
 
-  let rows = await db.select().from(ordersTable).orderBy(desc(ordersTable.createdAt));
-  if (status) rows = rows.filter((r) => r.status === status);
+  let rows = await db.select({ order: ordersTable, buyerUsername: usersTable.piUsername })
+    .from(ordersTable)
+    .leftJoin(usersTable, eq(ordersTable.userId, usersTable.id))
+    .orderBy(desc(ordersTable.createdAt));
+  if (status) rows = rows.filter(({ order }) => order.status === status);
 
-  res.json(rows.map((order) => ({
+  res.json(rows.map(({ order, buyerUsername }) => ({
     id: order.id,
     userId: order.userId,
-    buyerUsername: null,
+    buyerUsername: buyerUsername ?? null,
     items: order.items,
     total: parseFloat(order.total),
     currency: order.currency,
