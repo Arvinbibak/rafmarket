@@ -2,6 +2,7 @@ import { useParams } from 'wouter';
 import { useGetOrder, getGetOrderQueryKey, useInitiatePayment, useCompletePayment, useCancelPayment } from '@workspace/api-client-react';
 import { Link } from 'wouter';
 import { useState } from 'react';
+import { fetchWithAuth } from '@workspace/api-client-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { ChevronLeft, Package, MapPin, CreditCard, Plus, Minus, Trash2, Loader2 } from 'lucide-react';
 import { format } from 'date-fns';
@@ -39,7 +40,7 @@ export default function OrderDetail() {
     if (!id || recoveryBusy) return;
     setRecoveryBusy(true); setPaymentMessage('Checking the previous payment directly with Pi...');
     try {
-      const response = await fetch('/api/payments/pi/recovery/' + id, { credentials: 'same-origin' });
+      const response = await fetchWithAuth('/api/payments/pi/recovery/' + id, { credentials: 'same-origin' });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Could not check payment status.');
       if (data.status === 'paid') setPaymentMessage('Pi confirms this order is already paid.');
@@ -48,7 +49,7 @@ export default function OrderDetail() {
         else setPaymentMessage('Pi reports a submitted transaction but has not supplied its transaction ID. Check again shortly; do not pay again.');
       } else if (data.status === 'cancelled' || data.status === 'no_attempt') setPaymentMessage('The previous attempt is cancelled or absent. You can now retry Pi payment.');
       else if (data.status === 'not_submitted' && data.canCancelAndRetry) {
-        const cr = await fetch('/api/payments/pi/recovery/' + id + '/cancel-and-retry', { method: 'POST', credentials: 'same-origin' });
+        const cr = await fetchWithAuth('/api/payments/pi/recovery/' + id + '/cancel-and-retry', { method: 'POST', credentials: 'same-origin' });
         const cd = await cr.json(); if (!cr.ok) throw new Error(cd.error || 'Pi has not confirmed cancellation.');
         setPaymentMessage('Pi confirmed the previous unsigned attempt was cancelled. You can now retry payment.');
       }
