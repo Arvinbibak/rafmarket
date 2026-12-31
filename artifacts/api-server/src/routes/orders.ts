@@ -100,9 +100,18 @@ async function toOrderWithSellerOrders(
     .from(sellerOrdersTable)
     .leftJoin(usersTable, eq(sellerOrdersTable.sellerId, usersTable.id))
     .where(eq(sellerOrdersTable.orderId, row.id));
+  const [payment] = await db
+    .select({ status: paymentsTable.status })
+    .from(paymentsTable)
+    .where(and(
+      eq(paymentsTable.orderId, row.id),
+      eq(paymentsTable.userId, row.userId),
+    ))
+    .limit(1);
 
   return {
     ...toOrder(row, buyerUsername),
+    paymentStatus: payment?.status ?? null,
     sellerOrders: sellerRows.map(({ sellerOrder, sellerUsername }) => ({
       id: sellerOrder.id,
       sellerId: sellerOrder.sellerId,
