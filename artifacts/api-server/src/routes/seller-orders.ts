@@ -1,7 +1,7 @@
 import { Router, type IRouter } from "express";
 import { alias } from "drizzle-orm/pg-core";
-import { and, desc, eq } from "drizzle-orm";
-import { db, ordersTable, sellerOrdersTable, usersTable } from "@workspace/db";
+import { and, desc, eq, sql } from "drizzle-orm";
+import { db, ordersTable, sellerOrdersTable, escrowLedgerTable, usersTable } from "@workspace/db";
 import { requireAuth, requireAdmin } from "../middlewares/auth.js";
 
 const router: IRouter = Router();
@@ -153,24 +153,40 @@ router.post("/seller-orders/:id/confirm-delivery", requireAuth, async (req, res)
     return;
   }
 
-  const [updated] = await db
-    .update(sellerOrdersTable)
-    .set({ status: "delivered", deliveredAt: new Date() })
-    .where(and(
-      eq(sellerOrdersTable.id, id),
-      eq(sellerOrdersTable.status, "shipped"),
-    ))
-    .returning();
+  const confirmedAt = new Date();
+  const result = await db.transaction(async (tx) => {
+    const [updated] = await tx
+      .update(sellerOrdersTable)
+      .set({ status: "delivered", deliveredAt: confirmedAt })
+      .where(and(
+        eq(sellerOrdersTable.id, id),
+        eq(sellerOrdersTable.status, "shipped"),
+      ))
+      .returning();
+    if (!updated) return null;
 
-  if (!updated) {
+    const [escrow] = await tx.update(escrowLedgerTable)
+      .set({ status: "release_requested", buyerConfirmedAt: confirmedAt, releaseRequestedAt: confirmedAt, updatedAt: confirmedAt })
+      .where(and(
+        eq(escrowLedgerTable.sellerOrderId, id),
+        eq(escrowLedgerTable.status, "held"),
+      ))
+      .returning({ id: escrowLedgerTable.id });
+    return { updated, escrowTracked: Boolean(escrow) };
+  });
+
+  if (!result) {
     res.status(409).json({ error: "Package status changed; refresh before confirming delivery" });
     return;
   }
 
   res.json({
     success: true,
-    sellerOrder: sellerOrderView(updated),
-    message: "Delivery confirmed. The seller payout has not been sent yet.",
+    sellerOrder: sellerOrderView(result.updated),
+    escrowStatus: result.escrowTracked ? "release_requested" : "manual_review",
+    message: result.escrowTracked
+      ? "Delivery confirmed. Seller funds are still held; a payout review request has been recorded. No Pi has been transferred."
+      : "Delivery confirmed, but this legacy package has no escrow ledger entry and requires administrator review. No Pi has been transferred.",
   });
 });
 
@@ -214,21 +230,32 @@ router.post("/seller-orders/:id/dispute", requireAuth, async (req, res): Promise
     return;
   }
 
-  const [updated] = await db
-    .update(sellerOrdersTable)
-    .set({
-      status: "disputed",
-      disputeReason: reason,
-      disputeOpenedAt: new Date(),
-      disputeResolution: null,
-      disputeResolvedAt: null,
-      disputeAdminNote: null,
-    })
-    .where(and(
-      eq(sellerOrdersTable.id, id),
-      eq(sellerOrdersTable.status, status),
-    ))
-    .returning();
+  const openedAt = new Date();
+  const updated = await db.transaction(async (tx) => {
+    const [packageRow] = await tx
+      .update(sellerOrdersTable)
+      .set({
+        status: "disputed",
+        disputeReason: reason,
+        disputeOpenedAt: openedAt,
+        disputeResolution: null,
+        disputeResolvedAt: null,
+        disputeAdminNote: null,
+      })
+      .where(and(
+        eq(sellerOrdersTable.id, id),
+        eq(sellerOrdersTable.status, status),
+      ))
+      .returning();
+    if (!packageRow) return undefined;
+    await tx.update(escrowLedgerTable)
+      .set({ status: "disputed", updatedAt: openedAt })
+      .where(and(
+        eq(escrowLedgerTable.sellerOrderId, id),
+        sql`${escrowLedgerTable.status} IN ('held', 'release_requested')`,
+      ));
+    return packageRow;
+  });
 
   if (!updated) {
     res.status(409).json({ error: "Package status changed; refresh before opening a dispute" });
@@ -306,21 +333,43 @@ router.patch("/admin/seller-orders/:id/dispute", requireAuth, requireAdmin, asyn
     return;
   }
 
-  const [updated] = await db
-    .update(sellerOrdersTable)
-    .set({
-      status: "dispute_resolved",
-      disputeResolution: resolution,
-      disputeAdminNote: typeof note === "string" ? note.trim() || null : null,
-      disputeResolvedAt: new Date(),
-    })
-    .where(eq(sellerOrdersTable.id, id))
-    .returning();
+  const resolvedAt = new Date();
+  const updated = await db.transaction(async (tx) => {
+    const [packageRow] = await tx
+      .update(sellerOrdersTable)
+      .set({
+        status: "dispute_resolved",
+        disputeResolution: resolution,
+        disputeAdminNote: typeof note === "string" ? note.trim() || null : null,
+        disputeResolvedAt: resolvedAt,
+      })
+      .where(and(
+        eq(sellerOrdersTable.id, id),
+        eq(sellerOrdersTable.status, "disputed"),
+      ))
+      .returning();
+    if (!packageRow) return undefined;
+    await tx.update(escrowLedgerTable)
+      .set({
+        status: resolution === "release_to_seller" ? "release_requested" : "refund_requested",
+        releaseRequestedAt: resolution === "release_to_seller" ? resolvedAt : null,
+        updatedAt: resolvedAt,
+      })
+      .where(and(
+        eq(escrowLedgerTable.sellerOrderId, id),
+        eq(escrowLedgerTable.status, "disputed"),
+      ));
+    return packageRow;
+  });
+  if (!updated) {
+    res.status(409).json({ error: "Package state changed; refresh before recording a decision" });
+    return;
+  }
 
   res.json({
     success: true,
     sellerOrder: sellerOrderView(updated),
-    message: "Decision recorded only. No Pi has been transferred or refunded.",
+    message: resolution === "release_to_seller" ? "Release request recorded. No Pi has been transferred." : "Refund request recorded. No Pi has been refunded.",
   });
 });
 
