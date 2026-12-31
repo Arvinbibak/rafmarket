@@ -479,6 +479,7 @@ router.post(
 
       if (
         piPayment.identifier !== cleanPiPaymentId ||
+        piPayment.direction !== "user_to_app" ||
         !req.user!.piUid ||
         piPayment.user_uid !== req.user!.piUid
       ) {
@@ -1219,6 +1220,7 @@ router.post(
         !piResponse.ok ||
         !piPayment ||
         piPayment.identifier !== cleanPiPaymentId ||
+        piPayment.direction !== "user_to_app" ||
         !req.user!.piUid ||
         piPayment.user_uid !== req.user!.piUid ||
         !metadata ||
