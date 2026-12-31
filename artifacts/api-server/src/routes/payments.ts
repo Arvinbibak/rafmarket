@@ -465,7 +465,7 @@ router.post(
 
       if (!verifyResponse.ok || !piPayment) {
         logger.warn(
-          { status: verifyResponse.status, piPaymentId: cleanPiPaymentId, response: verifyText },
+          { status: verifyResponse.status, piPaymentId: cleanPiPaymentId },
           "Pi payment details could not be verified before approval",
         );
         res.status(502).json({ error: "Could not verify payment details with Pi" });
@@ -560,7 +560,7 @@ router.post(
               Math.abs(Number(previousPayment.amount) - expectedAmount) > 0.00000001
             ) {
               logger.warn(
-                { status: previousResponse.status, piPaymentId: previousId, response: previousText.slice(0, 1000) },
+                { status: previousResponse.status, piPaymentId: previousId },
                 "Previous Pi payment could not be verified before retry",
               );
               res.status(409).json({ error: "Pi could not verify the previous payment attempt. The order remains locked." });
@@ -670,7 +670,7 @@ router.post(
 
         if (!approveResponse.ok) {
           logger.warn(
-            { status: approveResponse.status, piPaymentId: cleanPiPaymentId, response: approveText },
+            { status: approveResponse.status, piPaymentId: cleanPiPaymentId },
             "Pi payment server approval failed",
           );
           res.status(502).json({ error: "Pi payment server approval failed" });
@@ -704,7 +704,7 @@ router.post(
         Math.abs(Number(approvedPayment.amount) - expectedAmount) > 0.00000001
       ) {
         logger.warn(
-          { status: approvalCheck.status, piPaymentId: cleanPiPaymentId, response: approvalText },
+          { status: approvalCheck.status, piPaymentId: cleanPiPaymentId },
           "Pi server approval could not be confirmed",
         );
         res.status(502).json({ error: "Pi server approval could not be confirmed" });
@@ -877,7 +877,7 @@ router.post(
 
       if (!verifyResponse.ok || !piPayment) {
         logger.warn(
-          { status: verifyResponse.status, piPaymentId: sdkPaymentId, response: verifyText },
+          { status: verifyResponse.status, piPaymentId: sdkPaymentId },
           "Pi payment lookup failed during completion",
         );
         res.status(502).json({ error: "Could not verify payment with Pi" });
@@ -950,7 +950,7 @@ router.post(
         const completeText = await completeResponse.text();
         if (!completeResponse.ok) {
           logger.warn(
-            { status: completeResponse.status, piPaymentId: sdkPaymentId, response: completeText },
+            { status: completeResponse.status, piPaymentId: sdkPaymentId },
             "Pi payment completion request failed",
           );
           res.status(502).json({ error: "Pi payment completion failed; retry after checking payment status" });
@@ -983,7 +983,7 @@ router.post(
         Math.abs(Number(finalPayment.amount) - expectedAmount) > 0.00000001
       ) {
         logger.warn(
-          { status: finalResponse.status, piPaymentId: sdkPaymentId, response: finalText },
+          { status: finalResponse.status, piPaymentId: sdkPaymentId },
           "Pi did not confirm completed payment after completion request",
         );
         res.status(502).json({ error: "Pi has not confirmed final payment completion yet" });
@@ -1230,7 +1230,7 @@ router.post(
         !(piPayment.status?.cancelled || piPayment.status?.user_cancelled)
       ) {
         logger.warn(
-          { status: piResponse.status, piPaymentId: cleanPiPaymentId, response: piText },
+          { status: piResponse.status, piPaymentId: cleanPiPaymentId },
           "Pi cancellation could not be verified",
         );
         res.status(409).json({ error: "Pi has not confirmed cancellation for this order" });
