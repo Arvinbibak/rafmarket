@@ -20,6 +20,10 @@ export default function Admin() {
   const [disputeMessage, setDisputeMessage] = useState('');
   const [piConnectionLoading, setPiConnectionLoading] = useState(false);
   const [piConnectionMessage, setPiConnectionMessage] = useState('');
+  const [commissionReport, setCommissionReport] = useState<any>(null);
+  const [commissionReportLoading, setCommissionReportLoading] = useState(true);
+  const [commissionReportError, setCommissionReportError] = useState('');
+
 
   const { data: stats, isLoading: isStatsLoading } = useGetAdminStats({
     query: { queryKey: getGetAdminStatsQueryKey(), enabled: user?.role === 'admin' }
@@ -66,6 +70,18 @@ export default function Admin() {
       .finally(() => setDisputesLoading(false));
   }, [user?.role]);
 
+
+  useEffect(() => {
+    if (user?.role !== 'admin') return;
+    fetchWithAuth('/api/admin/commission/report', { credentials: 'same-origin' })
+      .then(async (response) => {
+        if (!response.ok) throw new Error('Could not load the commission report.');
+        return response.json();
+      })
+      .then((data) => setCommissionReport(data))
+      .catch((error: Error) => setCommissionReportError(error.message))
+      .finally(() => setCommissionReportLoading(false));
+  }, [user?.role]);
 
   const checkPiConnection = async () => {
     setPiConnectionLoading(true);
@@ -191,6 +207,81 @@ export default function Admin() {
         <p className="mt-2 text-xs text-amber-600 dark:text-amber-400">
           Accounting only: seller payouts and buyer refunds are not transferred automatically yet.
         </p>
+      </section>
+
+
+      <section className="bg-card border border-border p-6 mb-8">
+        <div className="mb-5">
+          <h2 className="text-lg font-medium tracking-tight mb-1">Platform Commission Report</h2>
+          <p className="text-sm text-muted-foreground">
+            Your 5% share from successfully paid orders. Pending, cancelled, and unpaid orders are excluded.
+          </p>
+          <p className="text-xs text-amber-600 dark:text-amber-400 mt-1">
+            Accounting report only — this is not a Pi wallet balance and no automatic payout has been sent.
+          </p>
+        </div>
+        {commissionReportLoading ? (
+          <p className="text-sm text-muted-foreground">Loading commission report...</p>
+        ) : commissionReportError ? (
+          <p className="text-sm text-destructive" role="alert">{commissionReportError}</p>
+        ) : !commissionReport?.currencies?.length ? (
+          <p className="text-sm text-muted-foreground">No paid seller packages have generated commission yet.</p>
+        ) : (
+          <>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+              {commissionReport.currencies.map((item: any) => (
+                <div key={item.currency} className="border border-border p-4 sm:col-span-2 lg:col-span-4">
+                  <p className="text-xs text-muted-foreground mb-3">{item.currency === 'Pi' ? 'Pi' : item.currency} · paid orders only</p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                    <div>
+                      <p className="text-xs text-muted-foreground">Gross sales</p>
+                      <p className="text-xl font-mono font-semibold">{Number(item.grossSales).toLocaleString()} {item.currency === 'Pi' ? 'π' : item.currency}</p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-muted-foreground">Platform commission (5%)</p>
+                      <p className="text-xl font-mono font-semibold">{Number(item.commissionEarned).toLocaleString()} {item.currency === 'Pi' ? 'π' : item.currency}</p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-muted-foreground">Seller share (95%)</p>
+                      <p className="text-xl font-mono font-semibold">{Number(item.sellerShare).toLocaleString()} {item.currency === 'Pi' ? 'π' : item.currency}</p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-muted-foreground">Paid orders / packages</p>
+                      <p className="text-xl font-mono font-semibold">{item.paidOrders} / {item.paidPackages}</p>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div className="overflow-x-auto">
+              <h3 className="text-sm font-medium mb-3">Latest commission entries</h3>
+              <table className="w-full text-sm text-left">
+                <thead className="text-xs text-muted-foreground uppercase bg-muted/30">
+                  <tr>
+                    <th className="px-3 py-3 font-medium">Order</th>
+                    <th className="px-3 py-3 font-medium">Sale</th>
+                    <th className="px-3 py-3 font-medium">Rate</th>
+                    <th className="px-3 py-3 font-medium">Your share</th>
+                    <th className="px-3 py-3 font-medium">Seller share</th>
+                    <th className="px-3 py-3 font-medium">Date</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {commissionReport.recent.map((entry: any) => (
+                    <tr key={entry.sellerOrderId}>
+                      <td className="px-3 py-3 font-mono">#{String(entry.orderId).padStart(6, '0')}</td>
+                      <td className="px-3 py-3 font-mono">{Number(entry.subtotal).toLocaleString()} {entry.currency === 'Pi' ? 'π' : entry.currency}</td>
+                      <td className="px-3 py-3">{entry.commissionPercent}%</td>
+                      <td className="px-3 py-3 font-mono">{Number(entry.commissionAmount).toLocaleString()} {entry.currency === 'Pi' ? 'π' : entry.currency}</td>
+                      <td className="px-3 py-3 font-mono">{Number(entry.sellerAmount).toLocaleString()} {entry.currency === 'Pi' ? 'π' : entry.currency}</td>
+                      <td className="px-3 py-3">{format(new Date(entry.paidOrderCreatedAt), 'MMM d, yyyy')}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
       </section>
 
 
