@@ -136,21 +136,41 @@ router.patch("/admin/commission", requireAuth, requireAdmin, async (req, res): P
 
 
 // GET /admin/commission/report
-// Recognized platform commission: paid seller packages only. This is an accounting
-// report, not a wallet balance and not evidence of an on-chain payout.
+// Account for every Pi-confirmed order throughout seller fulfillment. Disputes and
+// refund decisions remain on hold because this app does not execute refunds or payouts.
 router.get("/admin/commission/report", requireAuth, requireAdmin, async (_req, res): Promise<void> => {
   const totals = await db.execute(sql`
     SELECT
       so.currency,
       coalesce(sum(so.subtotal::numeric), 0)::text AS "grossSales",
-      coalesce(sum(so.commission_amount::numeric), 0)::text AS "commissionEarned",
-      coalesce(sum(so.seller_amount::numeric), 0)::text AS "sellerShare",
+      coalesce(sum(CASE
+        WHEN so.status IN ('paid', 'processing', 'shipped', 'delivered')
+          OR (so.status = 'dispute_resolved' AND so.dispute_resolution = 'release_to_seller')
+        THEN so.commission_amount::numeric ELSE 0 END), 0)::text AS "commissionEarned",
+      coalesce(sum(CASE
+        WHEN so.status IN ('paid', 'processing', 'shipped', 'delivered')
+          OR (so.status = 'dispute_resolved' AND so.dispute_resolution = 'release_to_seller')
+        THEN so.seller_amount::numeric ELSE 0 END), 0)::text AS "sellerShare",
+      coalesce(sum(CASE
+        WHEN so.status = 'disputed'
+          OR (so.status = 'dispute_resolved' AND so.dispute_resolution = 'refund_to_buyer')
+          OR so.status NOT IN ('paid', 'processing', 'shipped', 'delivered', 'disputed', 'dispute_resolved')
+        THEN so.commission_amount::numeric ELSE 0 END), 0)::text AS "commissionOnHold",
+      coalesce(sum(CASE
+        WHEN so.status = 'disputed'
+          OR (so.status = 'dispute_resolved' AND so.dispute_resolution = 'refund_to_buyer')
+          OR so.status NOT IN ('paid', 'processing', 'shipped', 'delivered', 'disputed', 'dispute_resolved')
+        THEN so.seller_amount::numeric ELSE 0 END), 0)::text AS "sellerShareOnHold",
       count(DISTINCT so.order_id)::int AS "paidOrders",
-      count(so.id)::int AS "paidPackages"
+      count(so.id)::int AS "paidPackages",
+      count(so.id) FILTER (WHERE
+        so.status = 'disputed'
+        OR (so.status = 'dispute_resolved' AND so.dispute_resolution = 'refund_to_buyer')
+        OR so.status NOT IN ('paid', 'processing', 'shipped', 'delivered', 'disputed', 'dispute_resolved')
+      )::int AS "heldPackages"
     FROM seller_orders so
     INNER JOIN orders o ON o.id = so.order_id
     WHERE o.status = 'paid'
-      AND so.status = 'paid'
     GROUP BY so.currency
     ORDER BY so.currency
   `);
@@ -164,12 +184,13 @@ router.get("/admin/commission/report", requireAuth, requireAdmin, async (_req, r
       so.commission_amount::text AS "commissionAmount",
       so.seller_amount::text AS "sellerAmount",
       so.currency,
+      so.status AS "packageStatus",
+      so.dispute_resolution AS "disputeResolution",
       o.created_at AS "paidOrderCreatedAt",
       o.pi_txid AS txid
     FROM seller_orders so
     INNER JOIN orders o ON o.id = so.order_id
     WHERE o.status = 'paid'
-      AND so.status = 'paid'
     ORDER BY o.created_at DESC, so.id DESC
     LIMIT 20
   `);
