@@ -919,6 +919,9 @@ components:
         status:
           type: string
           enum: [pending, paid, processing, shipped, delivered, cancelled, refunded]
+        paymentStatus:
+          type: ["string", "null"]
+          description: Latest local Pi payment attempt state; active attempts must not be retried.
         piPaymentId:
           type: ["string", "null"]
         piTxid:
