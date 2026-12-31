@@ -28,6 +28,7 @@ export default function OrderDetail() {
   const [paymentBusy, setPaymentBusy] = useState(false);
   const [paymentMessage, setPaymentMessage] = useState('');
   const [recoveryBusy, setRecoveryBusy] = useState(false);
+  const [retryViaPiAvailable, setRetryViaPiAvailable] = useState(false);
 
 
   const { data: order, isLoading } = useGetOrder(id || '', {
@@ -38,7 +39,7 @@ export default function OrderDetail() {
 
   const recoverOrCheckPayment = async () => {
     if (!id || recoveryBusy) return;
-    setRecoveryBusy(true); setPaymentMessage('Checking the previous payment directly with Pi...');
+    setRecoveryBusy(true); setRetryViaPiAvailable(false); setPaymentMessage('Checking the previous payment directly with Pi...');
     try {
       const response = await fetchWithAuth('/api/payments/pi/recovery/' + id, { credentials: 'same-origin' });
       const data = await response.json();
@@ -47,11 +48,11 @@ export default function OrderDetail() {
       else if (data.status === 'needs_completion' || data.status === 'submitted') {
         if (data.txid && data.paymentId) { await completePayment.mutateAsync({ data: { paymentId: data.paymentId, txid: data.txid, orderId: Number(id) } }); setPaymentMessage('Previous Pi payment recovered and confirmed.'); }
         else setPaymentMessage('Pi reports a submitted transaction but has not supplied its transaction ID. Check again shortly; do not pay again.');
-      } else if (data.status === 'cancelled' || data.status === 'no_attempt') setPaymentMessage('The previous attempt is cancelled or absent. You can now retry Pi payment.');
-      else if (data.status === 'not_submitted' && data.canCancelAndRetry) {
-        const cr = await fetchWithAuth('/api/payments/pi/recovery/' + id + '/cancel-and-retry', { method: 'POST', credentials: 'same-origin' });
-        const cd = await cr.json(); if (!cr.ok) throw new Error(cd.error || 'Pi has not confirmed cancellation.');
-        setPaymentMessage('Pi confirmed the previous unsigned attempt was cancelled. You can now retry payment.');
+      } else if (data.status === 'cancelled' || data.status === 'no_attempt') {
+        setPaymentMessage('The previous attempt is cancelled or absent. You can now retry Pi payment.');
+      } else if (data.status === 'not_submitted' && data.canRetryViaSdk) {
+        setRetryViaPiAvailable(true);
+        setPaymentMessage('Pi confirms no blockchain transaction was submitted. Retry through Pi Wallet; its SDK will retire the previous unsigned attempt.');
       }
       await queryClient.invalidateQueries({ queryKey: getGetOrderQueryKey(id) }); await queryClient.invalidateQueries();
     } catch (error) { setPaymentMessage(error instanceof Error ? error.message : 'Payment recovery failed. No new payment was created.'); }
@@ -283,10 +284,18 @@ export default function OrderDetail() {
               </p>
             </div>
             {hasActivePaymentAttempt && (
-              <button type="button" onClick={recoverOrCheckPayment} disabled={recoveryBusy}
-                className="inline-flex items-center justify-center gap-2 rounded-md border border-primary px-5 py-3 text-sm font-semibold disabled:opacity-50">
-                {recoveryBusy ? 'Checking Pi...' : 'Recover / Check Previous Payment'}
-              </button>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <button type="button" onClick={recoverOrCheckPayment} disabled={recoveryBusy}
+                  className="inline-flex items-center justify-center gap-2 rounded-md border border-primary px-5 py-3 text-sm font-semibold disabled:opacity-50">
+                  {recoveryBusy ? 'Checking Pi...' : 'Recover / Check Previous Payment'}
+                </button>
+                {retryViaPiAvailable && (
+                  <button type="button" onClick={continuePiPayment} disabled={paymentBusy}
+                    className="inline-flex items-center justify-center gap-2 rounded-md bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground disabled:opacity-50">
+                    {paymentBusy ? 'Opening Pi Wallet...' : 'Retry via Pi Wallet'}
+                  </button>
+                )}
+              </div>
             )}
             {!hasActivePaymentAttempt && (
               <button type="button" onClick={continuePiPayment} disabled={paymentBusy}
