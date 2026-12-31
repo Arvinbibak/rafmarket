@@ -244,9 +244,13 @@ router.get("/products/:id", async (req, res): Promise<void> => {
       usersTable,
       eq(productsTable.sellerId, usersTable.id),
     )
-    .where(eq(productsTable.id, id));
+    .where(and(
+      eq(productsTable.id, id),
+      eq(productsTable.status, "active"),
+      eq(productsTable.currency, "Pi"),
+    ));
 
-  if (!row || row.product.currency !== "Pi") {
+  if (!row) {
     res.status(404).json({
       error: "Product not found",
     });

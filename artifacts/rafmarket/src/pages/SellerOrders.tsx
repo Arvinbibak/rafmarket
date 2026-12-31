@@ -1,3 +1,4 @@
+import { fetchWithAuth } from '@workspace/api-client-react';
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'wouter';
 import { useAuth } from '@/contexts/AuthContext';
@@ -36,16 +37,9 @@ export default function SellerOrders() {
   const [shipping, setShipping] = useState<Record<number, { trackingNumber: string; shippingCarrier: string }>>({});
 
   const loadOrders = useCallback(async () => {
-    const token = localStorage.getItem('raf_token');
-    if (!token) {
-      setError('Please sign in with Pi to view your sales.');
-      setLoading(false);
-      return;
-    }
-
     try {
-      const response = await fetch('/api/seller/orders', {
-        headers: { Authorization: `Bearer ${token}` },
+      const response = await fetchWithAuth('/api/seller/orders', {
+        credentials: 'same-origin',
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Could not load seller orders.');
@@ -75,9 +69,8 @@ export default function SellerOrders() {
   };
 
   const markShipped = async (order: SellerOrder) => {
-    const token = localStorage.getItem('raf_token');
     const details = shipping[order.id] ?? { trackingNumber: '', shippingCarrier: '' };
-    if (!token || !details.trackingNumber.trim()) {
+    if (!details.trackingNumber.trim()) {
       setError('Enter a tracking number before marking the package as shipped.');
       return;
     }
@@ -86,11 +79,11 @@ export default function SellerOrders() {
     setError('');
     setMessage('');
     try {
-      const response = await fetch(`/api/seller/orders/${order.id}/ship`, {
+      const response = await fetchWithAuth(`/api/seller/orders/${order.id}/ship`, {
+        credentials: 'same-origin',
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify(details),
       });
@@ -152,9 +145,10 @@ export default function SellerOrders() {
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 border-y border-border py-4 mb-5 text-sm">
                 <div><p className="text-muted-foreground">Package subtotal</p><p className="font-mono font-medium">{order.subtotal} {order.currency === 'Pi' ? 'π' : order.currency}</p></div>
-                <div><p className="text-muted-foreground">Marketplace fee ({order.commissionPercent}%)</p><p className="font-mono">{order.commissionAmount} {order.currency === 'Pi' ? 'π' : order.currency}</p></div>
+                <div><p className="text-muted-foreground">Seller commission ({order.commissionPercent}%)</p><p className="font-mono">{order.commissionAmount} {order.currency === 'Pi' ? 'π' : order.currency}</p></div>
                 <div><p className="text-muted-foreground">Seller share (not yet paid)</p><p className="font-mono font-bold">{order.sellerAmount} {order.currency === 'Pi' ? 'π' : order.currency}</p></div>
               </div>
+              <p className="mb-5 text-xs text-muted-foreground">Buyers pay no RAFMARKET platform fee. Any Pi Network transaction fee is separate. The seller share shown above is an accounting amount and has not been transferred automatically.</p>
 
               <div className="mb-5">
                 <p className="text-sm font-medium mb-1">Delivery address</p>

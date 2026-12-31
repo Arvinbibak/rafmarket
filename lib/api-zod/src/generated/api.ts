@@ -34,7 +34,6 @@ export const AuthenticateWithPiResponse = zod.object({
   "role": zod.enum(['user', 'admin', 'seller']),
   "createdAt": zod.coerce.date()
 }),
-  "token": zod.string()
 })
 
 

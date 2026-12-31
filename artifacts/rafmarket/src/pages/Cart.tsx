@@ -13,7 +13,7 @@ import {
 import { useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Trash2, Loader2, PackageX, Minus, Plus, ShieldCheck } from 'lucide-react';
+import { Trash2, Loader2, PackageX, Minus, Plus, ShieldCheck, ArrowRight } from 'lucide-react';
 import { Link } from 'wouter';
 import { useToast } from '@/hooks/use-toast';
 
@@ -181,7 +181,15 @@ export default function Cart() {
 
   return (
     <div className="container mx-auto px-4 py-12">
-      <h1 className="text-3xl font-medium tracking-tight mb-8">Shopping Cart</h1>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
+        <div>
+          <h1 className="text-3xl font-semibold tracking-tight">Shopping Cart</h1>
+          <p className="text-sm text-muted-foreground mt-1">Your selected items are saved to your cart.</p>
+        </div>
+        <Button asChild variant="outline" className="rounded-md">
+          <Link href="/products">Continue Shopping <ArrowRight className="w-4 h-4 ml-2" /></Link>
+        </Button>
+      </div>
 
       <div className="flex flex-col lg:flex-row gap-12">
         {/* Items List */}
@@ -248,14 +256,16 @@ export default function Cart() {
                 <span className="font-mono text-foreground">{cart.total} π</span>
               </div>
               <div className="flex justify-between text-muted-foreground">
-                <span>Shipping</span>
-                <span>Calculated via Pi</span>
+                <span>Shipping (launch)</span>
+                <span>0 π</span>
               </div>
               <div className="border-t pt-4 flex justify-between font-medium text-lg">
                 <span>Total</span>
                 <span className="font-mono text-primary font-bold">{cart.total} π</span>
               </div>
             </div>
+
+            <p className="text-xs text-muted-foreground">RAFMARKET adds no buyer platform fee. Pi Network may show its own network fee in Pi Wallet; that fee is separate from the item total.</p>
 
             <div className="space-y-3 pt-4 border-t">
               <label className="text-sm font-medium block">Shipping Address</label>

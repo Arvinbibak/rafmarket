@@ -42,7 +42,15 @@ export default function Orders() {
 
   return (
     <div className="container mx-auto px-4 py-12 max-w-5xl">
-      <h1 className="text-3xl font-medium tracking-tight mb-8">Order History</h1>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
+        <div>
+          <h1 className="text-3xl font-semibold tracking-tight">My Orders</h1>
+          <p className="text-sm text-muted-foreground mt-1">Track your purchases and view order information.</p>
+        </div>
+        <Button asChild variant="outline" className="rounded-md">
+          <Link href="/products">Continue Shopping <ArrowRight className="w-4 h-4 ml-2" /></Link>
+        </Button>
+      </div>
 
       {!orders || orders.length === 0 ? (
         <div className="text-center py-24 bg-muted/30 border border-dashed">
@@ -93,8 +101,8 @@ export default function Orders() {
                       </div>
                     )}
                   </div>
-                  <div className="flex items-center text-sm font-medium text-primary group-hover:underline">
-                    View Details <ArrowRight className="w-4 h-4 ml-1" />
+                  <div className="inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground shadow-sm transition-colors group-hover:bg-primary/90">
+                    View Details <ArrowRight className="w-4 h-4" />
                   </div>
                 </div>
               </div>

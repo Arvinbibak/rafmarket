@@ -1,3 +1,4 @@
+import { fetchWithAuth } from '@workspace/api-client-react';
 import { useGetAdminStats, useListAllOrders, getGetAdminStatsQueryKey, getListAllOrdersQueryKey } from '@workspace/api-client-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useLocation } from 'wouter';
@@ -19,6 +20,13 @@ export default function Admin() {
   const [disputeMessage, setDisputeMessage] = useState('');
   const [piConnectionLoading, setPiConnectionLoading] = useState(false);
   const [piConnectionMessage, setPiConnectionMessage] = useState('');
+  const [commissionReport, setCommissionReport] = useState<any>(null);
+  const [commissionReportLoading, setCommissionReportLoading] = useState(true);
+  const [commissionReportError, setCommissionReportError] = useState('');
+  const [escrowReport, setEscrowReport] = useState<any>(null);
+  const [escrowReportLoading, setEscrowReportLoading] = useState(true);
+  const [escrowReportError, setEscrowReportError] = useState('');
+
 
   const { data: stats, isLoading: isStatsLoading } = useGetAdminStats({
     query: { queryKey: getGetAdminStatsQueryKey(), enabled: user?.role === 'admin' }
@@ -37,15 +45,8 @@ export default function Admin() {
   useEffect(() => {
     if (user?.role !== 'admin') return;
 
-    const token = localStorage.getItem('raf_token');
-    if (!token) {
-      setCommissionMessage('Admin session not found. Please sign in again.');
-      setCommissionLoading(false);
-      return;
-    }
-
-    fetch('/api/admin/commission', {
-      headers: { Authorization: `Bearer ${token}` },
+    fetchWithAuth('/api/admin/commission', {
+        credentials: 'same-origin',
     })
       .then(async (response) => {
         if (!response.ok) throw new Error('Could not load commission settings.');
@@ -60,14 +61,8 @@ export default function Admin() {
 
   useEffect(() => {
     if (user?.role !== 'admin') return;
-    const token = localStorage.getItem('raf_token');
-    if (!token) {
-      setDisputesLoading(false);
-      return;
-    }
-
-    fetch('/api/admin/seller-orders?status=disputed', {
-      headers: { Authorization: `Bearer ${token}` },
+    fetchWithAuth('/api/admin/seller-orders?status=disputed', {
+        credentials: 'same-origin',
     })
       .then(async (response) => {
         if (!response.ok) throw new Error('Could not load disputes.');
@@ -79,18 +74,36 @@ export default function Admin() {
   }, [user?.role]);
 
 
-  const checkPiConnection = async () => {
-    const token = localStorage.getItem('raf_token');
-    if (!token) {
-      setPiConnectionMessage('Admin session not found. Please sign in again.');
-      return;
-    }
+  useEffect(() => {
+    if (user?.role !== 'admin') return;
+    fetchWithAuth('/api/admin/escrow/report', { credentials: 'same-origin' })
+      .then(async (response) => {
+        if (!response.ok) throw new Error('Could not load the escrow ledger.');
+        return response.json();
+      })
+      .then((data) => setEscrowReport(data))
+      .catch((error: Error) => setEscrowReportError(error.message))
+      .finally(() => setEscrowReportLoading(false));
+  }, [user?.role]);
 
+  useEffect(() => {
+    if (user?.role !== 'admin') return;
+    fetchWithAuth('/api/admin/commission/report', { credentials: 'same-origin' })
+      .then(async (response) => {
+        if (!response.ok) throw new Error('Could not load the commission report.');
+        return response.json();
+      })
+      .then((data) => setCommissionReport(data))
+      .catch((error: Error) => setCommissionReportError(error.message))
+      .finally(() => setCommissionReportLoading(false));
+  }, [user?.role]);
+
+  const checkPiConnection = async () => {
     setPiConnectionLoading(true);
     setPiConnectionMessage('');
     try {
-      const response = await fetch('/api/payments/pi/connection-check', {
-        headers: { Authorization: `Bearer ${token}` },
+      const response = await fetchWithAuth('/api/payments/pi/connection-check', {
+        credentials: 'same-origin',
       });
       const data = await response.json();
       if (!response.ok || !data.connected) {
@@ -105,20 +118,14 @@ export default function Admin() {
   };
 
   const resolveDispute = async (id: number, resolution: 'release_to_seller' | 'refund_to_buyer') => {
-    const token = localStorage.getItem('raf_token');
-    if (!token) {
-      setDisputeMessage('Admin session not found. Please sign in again.');
-      return;
-    }
-
     setDisputeActionId(id);
     setDisputeMessage('');
     try {
-      const response = await fetch(`/api/admin/seller-orders/${id}/dispute`, {
+      const response = await fetchWithAuth(`/api/admin/seller-orders/${id}/dispute`, {
+        credentials: 'same-origin',
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({ resolution }),
       });
@@ -140,20 +147,14 @@ export default function Admin() {
       return;
     }
 
-    const token = localStorage.getItem('raf_token');
-    if (!token) {
-      setCommissionMessage('Admin session not found. Please sign in again.');
-      return;
-    }
-
     setCommissionSaving(true);
     setCommissionMessage('');
     try {
-      const response = await fetch('/api/admin/commission', {
+      const response = await fetchWithAuth('/api/admin/commission', {
+        credentials: 'same-origin',
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({ commissionPercent: value }),
       });
@@ -183,7 +184,7 @@ export default function Admin() {
           <div>
             <h2 className="text-lg font-medium tracking-tight mb-2">Marketplace Commission</h2>
             <p className="text-sm text-muted-foreground">
-              Default commission for new orders. Allowed range: 0% to 30%.
+              Fixed launch policy: 5% seller commission. Buyers pay no RAFMARKET platform fee; Pi Network's network fee is separate.
             </p>
           </div>
           <div className="flex items-center gap-3">
@@ -197,7 +198,7 @@ export default function Admin() {
                 step="0.1"
                 value={commissionPercent}
                 onChange={(event) => setCommissionPercent(event.target.value)}
-                disabled={commissionLoading || commissionSaving}
+                disabled
                 className="w-24 rounded-md border border-border bg-background px-3 py-2 text-right font-mono"
               />
               <span className="text-muted-foreground">%</span>
@@ -205,10 +206,10 @@ export default function Admin() {
             <button
               type="button"
               onClick={saveCommission}
-              disabled={commissionLoading || commissionSaving}
+              disabled
               className="rounded-md bg-primary px-4 py-2 text-primary-foreground disabled:opacity-50"
             >
-              {commissionSaving ? 'Saving...' : 'Save'}
+              Fixed at 5%
             </button>
           </div>
         </div>
@@ -216,11 +217,159 @@ export default function Admin() {
           <p className="mt-3 text-sm text-muted-foreground" role="status">{commissionMessage}</p>
         )}
         <p className="mt-3 text-xs text-muted-foreground">
-          Example: on a 100 Pi sale, a 5% commission is 5 Pi and the seller share is 95 Pi.
+          Example: on a 100 Pi sale, the seller commission is 5 Pi and the seller share is 95 Pi. No platform fee is added to the buyer's checkout total.
         </p>
         <p className="mt-2 text-xs text-amber-600 dark:text-amber-400">
           Accounting only: seller payouts and buyer refunds are not transferred automatically yet.
         </p>
+      </section>
+
+
+      <section className="bg-card border border-border p-6 mb-8">
+        <div className="mb-5">
+          <h2 className="text-lg font-medium tracking-tight mb-1">Escrow & Seller Payouts</h2>
+          <p className="text-sm text-muted-foreground">Buyer confirmation creates a release request. Pi remains in RAFMARKET custody until an actual payout transaction is verified.</p>
+          <p className="text-xs text-amber-600 dark:text-amber-400 mt-1">Accounting and custody tracking only. No automatic payout or refund is enabled. Pi documents A2U payments as Testnet-only.</p>
+        </div>
+        {escrowReportLoading ? (
+          <p className="text-sm text-muted-foreground">Loading escrow ledger...</p>
+        ) : escrowReportError ? (
+          <p className="text-sm text-destructive" role="alert">{escrowReportError}</p>
+        ) : !escrowReport?.currencies?.length ? (
+          <p className="text-sm text-muted-foreground">No escrow entries yet. Previously paid orders are not retroactively changed.</p>
+        ) : (
+          <>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
+              {escrowReport.currencies.map((item: any) => (
+                <div key={item.currency} className="border border-border p-3">
+                  <p className="text-xs text-muted-foreground">Funds held · {item.currency}</p>
+                  <p className="text-xl font-mono font-semibold">{Number(item.heldGross).toLocaleString()} π</p>
+                  <p className="text-xs text-muted-foreground mt-1">Seller funds: {Number(item.sellerFundsHeld).toLocaleString()} π</p>
+                </div>
+              ))}
+              {escrowReport.currencies.map((item: any) => (
+                <div key={item.currency + '-ready'} className="border border-border p-3">
+                  <p className="text-xs text-muted-foreground">Ready for release</p>
+                  <p className="text-xl font-mono font-semibold">{Number(item.readyForRelease).toLocaleString()} π</p>
+                  <p className="text-xs text-muted-foreground mt-1">{item.releaseRequests} package(s)</p>
+                </div>
+              ))}
+              {escrowReport.currencies.map((item: any) => (
+                <div key={item.currency + '-commission'} className="border border-border p-3">
+                  <p className="text-xs text-muted-foreground">Platform commission held</p>
+                  <p className="text-xl font-mono font-semibold">{Number(item.platformCommissionHeld).toLocaleString()} π</p>
+                </div>
+              ))}
+              {escrowReport.currencies.map((item: any) => (
+                <div key={item.currency + '-released'} className="border border-border p-3">
+                  <p className="text-xs text-muted-foreground">Seller payouts confirmed</p>
+                  <p className="text-xl font-mono font-semibold">{Number(item.sellerFundsReleased).toLocaleString()} π</p>
+                </div>
+              ))}
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm text-left">
+                <thead className="text-xs text-muted-foreground uppercase bg-muted/30">
+                  <tr><th className="px-3 py-3 font-medium">Order / Package</th><th className="px-3 py-3 font-medium">Seller</th><th className="px-3 py-3 font-medium">Gross</th><th className="px-3 py-3 font-medium">Commission</th><th className="px-3 py-3 font-medium">Seller amount</th><th className="px-3 py-3 font-medium">Escrow state</th><th className="px-3 py-3 font-medium">Release TXID</th></tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {(escrowReport.entries ?? []).map((entry: any) => (
+                    <tr key={entry.id}>
+                      <td className="px-3 py-3 font-mono">#{String(entry.orderId).padStart(6, '0')} / {entry.sellerOrderId}</td>
+                      <td className="px-3 py-3">@{entry.sellerUsername || 'unknown'}</td>
+                      <td className="px-3 py-3 font-mono">{Number(entry.grossAmount).toLocaleString()} π</td>
+                      <td className="px-3 py-3 font-mono">{Number(entry.commissionAmount).toLocaleString()} π</td>
+                      <td className="px-3 py-3 font-mono">{Number(entry.sellerAmount).toLocaleString()} π</td>
+                      <td className="px-3 py-3 capitalize">{String(entry.status).replaceAll('_', ' ')}</td>
+                      <td className="px-3 py-3 font-mono text-xs">{entry.releaseTxid || '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+      </section>
+
+      <section className="bg-card border border-border p-6 mb-8">
+        <div className="mb-5">
+          <h2 className="text-lg font-medium tracking-tight mb-1">Platform Commission Report</h2>
+          <p className="text-sm text-muted-foreground">
+            Commission is calculated from Pi-confirmed orders across fulfillment stages. Disputed packages and refund decisions are shown separately as on hold.
+          </p>
+          <p className="text-xs text-amber-600 dark:text-amber-400 mt-1">
+            Accounting report only — this is not a Pi wallet balance and no automatic payout has been sent.
+          </p>
+        </div>
+        {commissionReportLoading ? (
+          <p className="text-sm text-muted-foreground">Loading commission report...</p>
+        ) : commissionReportError ? (
+          <p className="text-sm text-destructive" role="alert">{commissionReportError}</p>
+        ) : !commissionReport?.currencies?.length ? (
+          <p className="text-sm text-muted-foreground">No paid seller packages have generated commission yet.</p>
+        ) : (
+          <>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+              {commissionReport.currencies.map((item: any) => (
+                <div key={item.currency} className="border border-border p-4 sm:col-span-2 lg:col-span-4">
+                  <p className="text-xs text-muted-foreground mb-3">{item.currency === 'Pi' ? 'Pi' : item.currency} · Pi-confirmed orders</p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+                    <div>
+                      <p className="text-xs text-muted-foreground">Gross sales</p>
+                      <p className="text-xl font-mono font-semibold">{Number(item.grossSales).toLocaleString()} {item.currency === 'Pi' ? 'π' : item.currency}</p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-muted-foreground">Commission earned</p>
+                      <p className="text-xl font-mono font-semibold">{Number(item.commissionEarned).toLocaleString()} {item.currency === 'Pi' ? 'π' : item.currency}</p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-muted-foreground">Commission on hold</p>
+                      <p className="text-xl font-mono font-semibold">{Number(item.commissionOnHold).toLocaleString()} {item.currency === 'Pi' ? 'π' : item.currency}</p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-muted-foreground">Seller share (earned)</p>
+                      <p className="text-xl font-mono font-semibold">{Number(item.sellerShare).toLocaleString()} {item.currency === 'Pi' ? 'π' : item.currency}</p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-muted-foreground">Paid orders / packages</p>
+                      <p className="text-xl font-mono font-semibold">{item.paidOrders} / {item.paidPackages}</p>
+                      <p className="text-xs text-muted-foreground mt-1">{item.heldPackages} package(s) on hold</p>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div className="overflow-x-auto">
+              <h3 className="text-sm font-medium mb-3">Latest commission entries</h3>
+              <table className="w-full text-sm text-left">
+                <thead className="text-xs text-muted-foreground uppercase bg-muted/30">
+                  <tr>
+                    <th className="px-3 py-3 font-medium">Order</th>
+                    <th className="px-3 py-3 font-medium">Sale</th>
+                    <th className="px-3 py-3 font-medium">Rate</th>
+                    <th className="px-3 py-3 font-medium">Your share</th>
+                    <th className="px-3 py-3 font-medium">Seller share</th>
+                    <th className="px-3 py-3 font-medium">Package status</th>
+                    <th className="px-3 py-3 font-medium">Date</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {commissionReport.recent.map((entry: any) => (
+                    <tr key={entry.sellerOrderId}>
+                      <td className="px-3 py-3 font-mono">#{String(entry.orderId).padStart(6, '0')}</td>
+                      <td className="px-3 py-3 font-mono">{Number(entry.subtotal).toLocaleString()} {entry.currency === 'Pi' ? 'π' : entry.currency}</td>
+                      <td className="px-3 py-3">{entry.commissionPercent}%</td>
+                      <td className="px-3 py-3 font-mono">{Number(entry.commissionAmount).toLocaleString()} {entry.currency === 'Pi' ? 'π' : entry.currency}</td>
+                      <td className="px-3 py-3 font-mono">{Number(entry.sellerAmount).toLocaleString()} {entry.currency === 'Pi' ? 'π' : entry.currency}</td>
+                      <td className="px-3 py-3 capitalize">{entry.packageStatus.replaceAll('_', ' ')}{entry.disputeResolution ? ` · ${entry.disputeResolution.replaceAll('_', ' ')}` : ''}</td>
+                      <td className="px-3 py-3">{format(new Date(entry.paidOrderCreatedAt), 'MMM d, yyyy')}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
       </section>
 
 
