@@ -115,7 +115,7 @@ async function toOrderWithSellerOrders(
   return {
     ...toOrder(row, buyerUsername),
     paymentStatus: payment?.status ?? null,
-    sellerOrders: sellerRows.map(({ sellerOrder, sellerUsername }) => ({
+    sellerOrders: sellerRows.map(({ sellerOrder, sellerUsername, escrowStatus, escrowBuyerConfirmedAt }) => ({
       id: sellerOrder.id,
       sellerId: sellerOrder.sellerId,
       sellerUsername: sellerUsername ?? null,
