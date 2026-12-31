@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { db, ordersTable, platformSettingsTable, productsTable, usersTable } from "@workspace/db";
+import { db, ordersTable, platformSettingsTable, productsTable, usersTable, escrowLedgerTable, sellerOrdersTable } from "@workspace/db";
 import { eq, and, sql, desc } from "drizzle-orm";
 import { requireAuth, requireAdmin } from "../middlewares/auth.js";
 
@@ -141,6 +141,66 @@ router.patch("/admin/commission", requireAuth, requireAdmin, async (req, res): P
   res.json({ success: true, commissionPercent: Number(setting.value) });
 });
 
+
+
+// GET /admin/escrow/report
+// Read-only view of held funds and seller release/refund requests. This endpoint
+// never creates A2U payments and never moves Pi.
+router.get("/admin/escrow/report", requireAuth, requireAdmin, async (_req, res): Promise<void> => {
+  const totals = await db.execute(sql`
+    SELECT
+      currency,
+      coalesce(sum(gross_amount::numeric) FILTER (WHERE status NOT IN ('released','refunded')), 0)::text AS "heldGross",
+      coalesce(sum(commission_amount::numeric) FILTER (WHERE status NOT IN ('released','refunded')), 0)::text AS "platformCommissionHeld",
+      coalesce(sum(seller_amount::numeric) FILTER (WHERE status IN ('held','release_requested','release_submitted','disputed','manual_review')), 0)::text AS "sellerFundsHeld",
+      coalesce(sum(seller_amount::numeric) FILTER (WHERE status = 'release_requested'), 0)::text AS "readyForRelease",
+      coalesce(sum(seller_amount::numeric) FILTER (WHERE status = 'released'), 0)::text AS "sellerFundsReleased",
+      coalesce(sum(gross_amount::numeric) FILTER (WHERE status = 'refunded'), 0)::text AS "refunded",
+      count(*) FILTER (WHERE status IN ('held','disputed','manual_review'))::int AS "heldPackages",
+      count(*) FILTER (WHERE status = 'release_requested')::int AS "releaseRequests",
+      count(*) FILTER (WHERE status = 'refund_requested')::int AS "refundRequests"
+    FROM escrow_ledger
+    GROUP BY currency
+    ORDER BY currency
+  `);
+  const entries = await db.execute(sql`
+    SELECT
+      e.id,
+      e.seller_order_id AS "sellerOrderId",
+      e.order_id AS "orderId",
+      e.seller_id AS "sellerId",
+      seller.pi_username AS "sellerUsername",
+      buyer.pi_username AS "buyerUsername",
+      e.currency,
+      e.gross_amount::text AS "grossAmount",
+      e.commission_percent::text AS "commissionPercent",
+      e.commission_amount::text AS "commissionAmount",
+      e.seller_amount::text AS "sellerAmount",
+      e.status,
+      e.buyer_confirmed_at AS "buyerConfirmedAt",
+      e.release_requested_at AS "releaseRequestedAt",
+      e.release_txid AS "releaseTxid",
+      e.released_at AS "releasedAt",
+      e.refund_txid AS "refundTxid",
+      e.refunded_at AS "refundedAt",
+      e.last_error AS "lastError",
+      e.created_at AS "createdAt"
+    FROM escrow_ledger e
+    INNER JOIN seller_orders so ON so.id = e.seller_order_id
+    INNER JOIN orders o ON o.id = e.order_id
+    LEFT JOIN users seller ON seller.id = e.seller_id
+    LEFT JOIN users buyer ON buyer.id = o.user_id
+    ORDER BY e.created_at DESC, e.id DESC
+    LIMIT 100
+  `);
+  res.json({
+    currencies: totals.rows,
+    entries: entries.rows,
+    custodyModel: "app_wallet_custody",
+    payoutAutomationEnabled: false,
+    refundAutomationEnabled: false,
+  });
+});
 
 // GET /admin/commission/report
 // Account for every Pi-confirmed order throughout seller fulfillment. Disputes and
