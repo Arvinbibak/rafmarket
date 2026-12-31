@@ -97,6 +97,7 @@ type PiTransaction = {
 type PiPaymentResponse = {
   identifier?: string;
   user_uid?: string;
+  direction?: "user_to_app" | "app_to_user";
   amount?: number;
   memo?: string;
   metadata?: unknown;
@@ -519,8 +520,81 @@ router.post(
       if (existingOrderPayment) {
         if (existingOrderPayment.providerPaymentId !== cleanPiPaymentId) {
           if (existingOrderPayment.status !== "cancelled") {
-            res.status(409).json({ error: "This order already has a different payment attempt" });
-            return;
+            // A U2A payment cannot be cancelled through the server cancel endpoint.
+            // Pi's SDK retires an older unsigned U2A attempt when the user starts a
+            // replacement payment. Confirm that retirement with Pi before reusing
+            // the local row; never supersede an attempt with a submitted transaction.
+            const previousId = existingOrderPayment.providerPaymentId;
+            if (!previousId || !["pending", "approved"].includes(existingOrderPayment.status)) {
+              res.status(409).json({ error: "This order already has a different active payment attempt" });
+              return;
+            }
+
+            const previousResponse = await piFetch(
+              `${PI_API_BASE}/payments/${encodeURIComponent(previousId)}`,
+              { method: "GET", headers: getPiHeaders(), signal: AbortSignal.timeout(10000) },
+            );
+            const previousText = await previousResponse.text();
+            const previousParsed = parseJson(previousText);
+            const previousPayment =
+              previousParsed && typeof previousParsed === "object"
+                ? previousParsed as PiPaymentResponse
+                : null;
+            const previousMetadata =
+              previousPayment?.metadata && typeof previousPayment.metadata === "object"
+                ? previousPayment.metadata as Record<string, unknown>
+                : null;
+
+            if (
+              !previousResponse.ok ||
+              !previousPayment ||
+              previousPayment.identifier !== previousId ||
+              previousPayment.direction !== "user_to_app" ||
+              !req.user!.piUid ||
+              previousPayment.user_uid !== req.user!.piUid ||
+              !previousMetadata ||
+              Number(previousMetadata.orderId) !== order.id ||
+              !Number.isFinite(Number(previousPayment.amount)) ||
+              Math.abs(Number(previousPayment.amount) - expectedAmount) > 0.00000001
+            ) {
+              logger.warn(
+                { status: previousResponse.status, piPaymentId: previousId, response: previousText.slice(0, 1000) },
+                "Previous Pi payment could not be verified before retry",
+              );
+              res.status(409).json({ error: "Pi could not verify the previous payment attempt. The order remains locked." });
+              return;
+            }
+
+            if (previousPayment.transaction?.txid || previousPayment.status?.transaction_verified) {
+              res.status(409).json({
+                error: "The previous Pi payment was submitted to the blockchain and must be recovered before retrying.",
+                status: "submitted",
+                txid: previousPayment.transaction?.txid ?? null,
+              });
+              return;
+            }
+
+            if (!(previousPayment.status?.cancelled || previousPayment.status?.user_cancelled)) {
+              res.status(409).json({
+                error: "Pi has not yet confirmed that its SDK retired the previous unsigned attempt. The order remains locked.",
+              });
+              return;
+            }
+
+            const [retired] = await db.update(paymentsTable)
+              .set({ status: "cancelled" })
+              .where(and(
+                eq(paymentsTable.id, existingOrderPayment.id),
+                eq(paymentsTable.userId, req.user!.id),
+                eq(paymentsTable.orderId, order.id),
+                sql`${paymentsTable.status} IN ('pending', 'approved')`,
+              ))
+              .returning({ id: paymentsTable.id });
+
+            if (!retired) {
+              res.status(409).json({ error: "Previous payment state changed before retry could be confirmed." });
+              return;
+            }
           }
 
           const [reused] = await db.update(paymentsTable)
@@ -1035,32 +1109,22 @@ router.get("/payments/pi/recovery/:orderId", requireAuth, async (req: Request, r
     if (p.status?.developer_completed && p.status?.transaction_verified && txid) { res.json({ status: "needs_completion", paymentId: payment.providerPaymentId, txid }); return; }
     if (p.status?.cancelled || p.status?.user_cancelled) { await db.update(paymentsTable).set({ status: "cancelled" }).where(eq(paymentsTable.id, payment.id)); res.json({ status: "cancelled" }); return; }
     if (txid || p.status?.transaction_verified) { res.json({ status: "submitted", txid }); return; }
-    res.json({ status: "not_submitted", canCancelAndRetry: true });
+    res.json({
+      status: "not_submitted",
+      canRetryViaSdk: true,
+      message: "No blockchain transaction was found. A retry must be started through the Pi Wallet SDK.",
+    });
   } catch (error) { logger.error({ err: error, orderId }, "Pi recovery lookup failed"); res.status(502).json({ error: "Could not check the previous payment with Pi." }); }
 });
 
-router.post("/payments/pi/recovery/:orderId/cancel-and-retry", requireAuth, async (req: Request, res: Response): Promise<void> => {
-  const orderId = parsePositiveInteger(req.params.orderId);
-  if (!orderId) { res.status(400).json({ error: "Valid orderId is required" }); return; }
-  const [order] = await db.select().from(ordersTable).where(and(eq(ordersTable.id, orderId), eq(ordersTable.userId, req.user!.id)));
-  if (!order || order.status !== "pending") { res.status(404).json({ error: "Pending order not found" }); return; }
-  const [payment] = await db.select().from(paymentsTable).where(and(eq(paymentsTable.orderId, order.id), eq(paymentsTable.userId, req.user!.id), eq(paymentsTable.method, "pi"))).limit(1);
-  if (!payment?.providerPaymentId || !["pending", "approved"].includes(payment.status)) { res.status(409).json({ error: "No active Pi attempt to cancel" }); return; }
-  try {
-    const url = PI_API_BASE + "/payments/" + encodeURIComponent(payment.providerPaymentId);
-    const read = await piFetch(url, { method: "GET", headers: getPiHeaders(), signal: AbortSignal.timeout(10000) });
-    const parsed = parseJson(await read.text()); const p = parsed && typeof parsed === "object" ? parsed as PiPaymentResponse : null;
-    const meta = p?.metadata && typeof p.metadata === "object" ? p.metadata as Record<string, unknown> : null;
-    if (!read.ok || !p || p.identifier !== payment.providerPaymentId || !req.user!.piUid || p.user_uid !== req.user!.piUid || !meta || Number(meta.orderId) !== order.id || Math.abs(Number(p.amount) - Number(order.total)) > 0.00000001) { res.status(502).json({ error: "Pi could not verify this attempt. Nothing was cancelled." }); return; }
-    if (p.transaction?.txid || p.status?.transaction_verified) { res.status(409).json({ error: "This payment was submitted to the blockchain and must be recovered, not cancelled.", status: "submitted", txid: p.transaction?.txid ?? null }); return; }
-    if (!(p.status?.cancelled || p.status?.user_cancelled)) { const cancel = await piFetch(url + "/cancel", { method: "POST", headers: getPiHeaders(), signal: AbortSignal.timeout(10000) }); const cancelText = await cancel.text(); if (!cancel.ok) { logger.warn({ status: cancel.status, piPaymentId: payment.providerPaymentId, response: cancelText.slice(0, 1000) }, "Pi rejected payment cancellation request"); res.status(409).json({ error: "Pi has not confirmed cancellation. The order remains locked." }); return; } }
-    const check = await piFetch(url, { method: "GET", headers: getPiHeaders(), signal: AbortSignal.timeout(10000) });
-    const cp = parseJson(await check.text()); const confirmed = cp && typeof cp === "object" ? cp as PiPaymentResponse : null;
-    if (!check.ok || !confirmed || !(confirmed.status?.cancelled || confirmed.status?.user_cancelled) || confirmed.transaction?.txid || confirmed.status?.transaction_verified) { res.status(409).json({ error: "Pi has not confirmed safe cancellation. The order remains locked." }); return; }
-    const [updated] = await db.update(paymentsTable).set({ status: "cancelled" }).where(eq(paymentsTable.id, payment.id)).returning({ id: paymentsTable.id });
-    if (!updated) { res.status(409).json({ error: "Payment state changed. Refresh the order." }); return; }
-    res.json({ success: true, status: "cancelled", canRetry: true });
-  } catch (error) { logger.error({ err: error, orderId }, "Safe Pi retry cancellation failed"); res.status(502).json({ error: "Could not safely cancel the previous payment. No new payment was created." }); }
+router.post("/payments/pi/recovery/:orderId/cancel-and-retry", requireAuth, async (_req: Request, res: Response): Promise<void> => {
+  // Pi only permits server-side cancellation for app-to-user payments.
+  // RAFMARKET checkout uses user-to-app payments, so retry must be initiated
+  // through Pi.createPayment(); the SDK retires an unsigned previous attempt.
+  res.status(410).json({
+    error: "User-to-app payments cannot be cancelled through this server endpoint. Check the payment, then retry through the Pi Wallet SDK.",
+    code: "USE_PI_SDK_RETRY",
+  });
 });
 router.post(
   "/payments/pi/cancel",
