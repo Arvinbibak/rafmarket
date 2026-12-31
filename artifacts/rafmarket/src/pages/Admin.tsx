@@ -214,7 +214,7 @@ export default function Admin() {
         <div className="mb-5">
           <h2 className="text-lg font-medium tracking-tight mb-1">Platform Commission Report</h2>
           <p className="text-sm text-muted-foreground">
-            Your 5% share from successfully paid orders. Pending, cancelled, and unpaid orders are excluded.
+            Commission is calculated from Pi-confirmed orders across fulfillment stages. Disputed packages and refund decisions are shown separately as on hold.
           </p>
           <p className="text-xs text-amber-600 dark:text-amber-400 mt-1">
             Accounting report only — this is not a Pi wallet balance and no automatic payout has been sent.
@@ -231,23 +231,28 @@ export default function Admin() {
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
               {commissionReport.currencies.map((item: any) => (
                 <div key={item.currency} className="border border-border p-4 sm:col-span-2 lg:col-span-4">
-                  <p className="text-xs text-muted-foreground mb-3">{item.currency === 'Pi' ? 'Pi' : item.currency} · paid orders only</p>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                  <p className="text-xs text-muted-foreground mb-3">{item.currency === 'Pi' ? 'Pi' : item.currency} · Pi-confirmed orders</p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
                     <div>
                       <p className="text-xs text-muted-foreground">Gross sales</p>
                       <p className="text-xl font-mono font-semibold">{Number(item.grossSales).toLocaleString()} {item.currency === 'Pi' ? 'π' : item.currency}</p>
                     </div>
                     <div>
-                      <p className="text-xs text-muted-foreground">Platform commission (5%)</p>
+                      <p className="text-xs text-muted-foreground">Commission earned</p>
                       <p className="text-xl font-mono font-semibold">{Number(item.commissionEarned).toLocaleString()} {item.currency === 'Pi' ? 'π' : item.currency}</p>
                     </div>
                     <div>
-                      <p className="text-xs text-muted-foreground">Seller share (95%)</p>
+                      <p className="text-xs text-muted-foreground">Commission on hold</p>
+                      <p className="text-xl font-mono font-semibold">{Number(item.commissionOnHold).toLocaleString()} {item.currency === 'Pi' ? 'π' : item.currency}</p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-muted-foreground">Seller share (earned)</p>
                       <p className="text-xl font-mono font-semibold">{Number(item.sellerShare).toLocaleString()} {item.currency === 'Pi' ? 'π' : item.currency}</p>
                     </div>
                     <div>
                       <p className="text-xs text-muted-foreground">Paid orders / packages</p>
                       <p className="text-xl font-mono font-semibold">{item.paidOrders} / {item.paidPackages}</p>
+                      <p className="text-xs text-muted-foreground mt-1">{item.heldPackages} package(s) on hold</p>
                     </div>
                   </div>
                 </div>
@@ -263,6 +268,7 @@ export default function Admin() {
                     <th className="px-3 py-3 font-medium">Rate</th>
                     <th className="px-3 py-3 font-medium">Your share</th>
                     <th className="px-3 py-3 font-medium">Seller share</th>
+                    <th className="px-3 py-3 font-medium">Package status</th>
                     <th className="px-3 py-3 font-medium">Date</th>
                   </tr>
                 </thead>
@@ -274,6 +280,7 @@ export default function Admin() {
                       <td className="px-3 py-3">{entry.commissionPercent}%</td>
                       <td className="px-3 py-3 font-mono">{Number(entry.commissionAmount).toLocaleString()} {entry.currency === 'Pi' ? 'π' : entry.currency}</td>
                       <td className="px-3 py-3 font-mono">{Number(entry.sellerAmount).toLocaleString()} {entry.currency === 'Pi' ? 'π' : entry.currency}</td>
+                      <td className="px-3 py-3 capitalize">{entry.packageStatus.replaceAll('_', ' ')}{entry.disputeResolution ? ` · ${entry.disputeResolution.replaceAll('_', ' ')}` : ''}</td>
                       <td className="px-3 py-3">{format(new Date(entry.paidOrderCreatedAt), 'MMM d, yyyy')}</td>
                     </tr>
                   ))}
