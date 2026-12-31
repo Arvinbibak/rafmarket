@@ -714,9 +714,10 @@ async function mutatePendingOrderItem(req: Request, res: Response, remove: boole
         stockDelta = -currentItem!.quantity;
       } else {
         const [product] = await tx.select().from(productsTable).where(eq(productsTable.id, productId)).limit(1);
-        if (!product || product.currency !== "Pi" || product.status !== "active") throw new Error("PRODUCT_UNAVAILABLE");
+        if (!product || product.currency !== "Pi") throw new Error("PRODUCT_UNAVAILABLE");
         const previousQuantity = currentItem?.quantity ?? 0;
         stockDelta = requestedQuantity - previousQuantity;
+        if (stockDelta > 0 && product.status !== "active") throw new Error("PRODUCT_UNAVAILABLE");
         if (stockDelta > 0 && product.stock < stockDelta) throw new Error("INSUFFICIENT_STOCK");
         const nextItem: OrderItem = currentItem
           ? { ...currentItem, quantity: requestedQuantity }
