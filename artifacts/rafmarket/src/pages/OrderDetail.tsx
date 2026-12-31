@@ -3,13 +3,16 @@ import { useGetOrder, getGetOrderQueryKey } from '@workspace/api-client-react';
 import { Link } from 'wouter';
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { ChevronLeft, Package, MapPin, CreditCard, Plus, Minus, Trash2, Loader2, ShoppingBag } from 'lucide-react';
+import { ChevronLeft, Package, MapPin, CreditCard, Plus, Minus, Trash2, Loader2 } from 'lucide-react';
 import { format } from 'date-fns';
 
 export default function OrderDetail() {
   const params = useParams();
   const id = params?.id;
   const queryClient = useQueryClient();
+  const initiatePayment = useInitiatePayment();
+  const completePayment = useCompletePayment();
+  const cancelPayment = useCancelPayment();
   const [packageBusy, setPackageBusy] = useState<Record<number, boolean>>({});
   const [disputeReasons, setDisputeReasons] = useState<Record<number, string>>({});
 
@@ -21,12 +24,88 @@ export default function OrderDetail() {
   const [loadingProducts, setLoadingProducts] = useState(false);
   const [itemsBusy, setItemsBusy] = useState(false);
   const [itemsMessage, setItemsMessage] = useState('');
+  const [paymentBusy, setPaymentBusy] = useState(false);
+  const [paymentMessage, setPaymentMessage] = useState('');
 
 
   const { data: order, isLoading } = useGetOrder(id || '', {
     query: { queryKey: getGetOrderQueryKey(id || ''), enabled: !!id }
   });
 
+
+
+  const continuePiPayment = () => {
+    if (!order) return;
+    if (!window.Pi) {
+      setPaymentMessage('Pi Wallet is not available. Open RAFMARKET inside Pi Browser and try again.');
+      return;
+    }
+    setPaymentBusy(true);
+    setPaymentMessage('Opening the official Pi payment approval...');
+    const paymentData = {
+      amount: order.total,
+      memo: `RAFMARKET Order #${order.id}`,
+      metadata: { orderId: order.id },
+    };
+    const callbacks = {
+      onReadyForServerApproval: async (paymentId: string) => {
+        setPaymentMessage('Verifying and approving payment with Pi...');
+        try {
+          await initiatePayment.mutateAsync({
+            data: { orderId: order.id, amount: order.total, paymentId },
+          });
+        } catch (error) {
+          setPaymentMessage(error instanceof Error ? error.message : 'Pi server approval failed.');
+          throw error;
+        }
+      },
+      onReadyForServerCompletion: async (paymentId: string, txid: string) => {
+        try {
+          setPaymentMessage('Completing and verifying your Pi transaction...');
+          await completePayment.mutateAsync({
+            data: { paymentId, txid, orderId: order.id },
+          });
+          setPaymentMessage('Payment successful. Your order is confirmed.');
+          await queryClient.invalidateQueries({ queryKey: getGetOrderQueryKey(id || '') });
+          await queryClient.invalidateQueries();
+        } catch (error) {
+          setPaymentMessage(error instanceof Error ? error.message : 'Pi transaction completion needs recovery.');
+        } finally {
+          setPaymentBusy(false);
+        }
+      },
+      onCancel: async (paymentId: string) => {
+        try {
+          await cancelPayment.mutateAsync({ data: { paymentId, orderId: order.id } });
+          setPaymentMessage('Payment was cancelled by Pi. You can try again.');
+        } catch {
+          setPaymentMessage('Pi has not confirmed cancellation yet. This order remains locked until the payment status is verified.');
+        } finally {
+          setPaymentBusy(false);
+        }
+      },
+      onError: async (error: unknown, payment?: { identifier?: string }) => {
+        console.error('Pi payment error:', error);
+        let message = 'Payment needs recovery. Do not start another attempt until Pi confirms the previous attempt is cancelled.';
+        if (payment?.identifier) {
+          try {
+            await cancelPayment.mutateAsync({ data: { paymentId: payment.identifier, orderId: order.id } });
+            message = 'Pi confirmed cancellation. You can safely try again.';
+          } catch {
+            // Keep the order locked when Pi has not confirmed cancellation.
+          }
+        }
+        setPaymentMessage(message);
+        setPaymentBusy(false);
+      },
+    };
+    try {
+      window.Pi.createPayment(paymentData, callbacks);
+    } catch (error) {
+      setPaymentMessage(error instanceof Error ? error.message : 'Could not open Pi payment.');
+      setPaymentBusy(false);
+    }
+  };
 
   const openProductPicker = async () => {
     setShowProductPicker(true);
@@ -162,6 +241,23 @@ export default function OrderDetail() {
           Status: <span className="text-primary ml-1">{order.status}</span>
         </div>
       </div>
+
+
+      {order.status === 'pending' && (
+        <div className="mb-6 rounded-lg border border-primary/30 bg-primary/5 p-4 sm:p-5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <p className="font-semibold">Payment is not complete</p>
+              <p className="text-sm text-muted-foreground mt-1">Continue this order through the official Pi Wallet approval. RAFMARKET never asks for your 24-word wallet passphrase.</p>
+            </div>
+            <button type="button" onClick={continuePiPayment} disabled={paymentBusy}
+              className="inline-flex items-center justify-center gap-2 rounded-md bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground disabled:opacity-50">
+              {paymentBusy ? <><span className="animate-spin">◌</span> {paymentMessage || 'Opening Pi...'}</> : <><CreditCard className="w-4 h-4" /> Continue Pi Payment</>}
+            </button>
+          </div>
+          {paymentMessage && <p className="mt-3 text-sm text-muted-foreground" role="status">{paymentMessage}</p>}
+        </div>
+      )}
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-8 mb-12">
         <div className="bg-card border border-border p-6">
