@@ -6,6 +6,7 @@ import {
   platformSettingsTable,
   cartItemsTable,
   productsTable,
+  paymentsTable,
   usersTable,
 } from "@workspace/db";
 import {
@@ -668,6 +669,145 @@ router.post(
     );
   },
 );
+
+
+/* =========================================================
+   PATCH /orders/:id/items/:productId
+   Set the quantity of one item in an unpaid order.
+   DELETE on the same path removes the item.
+   ========================================================= */
+async function mutatePendingOrderItem(req: Request, res: Response, remove: boolean): Promise<void> {
+  const orderId = Number(req.params.id);
+  const productId = Number(req.params.productId);
+  const requestedQuantity = remove ? 0 : Number(req.body?.quantity);
+  if (!Number.isInteger(orderId) || orderId <= 0 || !Number.isInteger(productId) || productId <= 0) {
+    res.status(400).json({ error: "Valid order and product IDs are required" }); return;
+  }
+  if (!remove && (!Number.isInteger(requestedQuantity) || requestedQuantity < 1 || requestedQuantity > 99)) {
+    res.status(400).json({ error: "Quantity must be a whole number between 1 and 99" }); return;
+  }
+  try {
+    const updatedOrder = await db.transaction(async (tx) => {
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(0, ${req.user!.id})`);
+      const [order] = await tx.select().from(ordersTable).where(and(
+        eq(ordersTable.id, orderId), eq(ordersTable.userId, req.user!.id),
+      )).for("update");
+      if (!order) throw new Error("ORDER_NOT_FOUND");
+      if (order.status !== "pending" || order.paymentMethod !== "pi" || order.currency !== "Pi" || order.piTxid || order.piPaymentId) {
+        throw new Error("ORDER_NOT_EDITABLE");
+      }
+      const [payment] = await tx.select().from(paymentsTable).where(and(
+        eq(paymentsTable.orderId, order.id), eq(paymentsTable.userId, req.user!.id),
+      )).limit(1);
+      if (payment && payment.status !== "cancelled") throw new Error("PAYMENT_IN_PROGRESS");
+
+      const currentItems = (order.items as OrderItem[]) ?? [];
+      const currentIndex = currentItems.findIndex((item) => item.productId === productId);
+      const currentItem = currentIndex >= 0 ? currentItems[currentIndex] : undefined;
+      if (remove && !currentItem) throw new Error("ORDER_ITEM_NOT_FOUND");
+      if (remove && currentItems.length === 1) throw new Error("LAST_ORDER_ITEM");
+
+      let nextItems: OrderItem[];
+      let stockDelta = 0;
+      if (remove) {
+        nextItems = currentItems.filter((item) => item.productId !== productId);
+        stockDelta = -currentItem!.quantity;
+      } else {
+        const [product] = await tx.select().from(productsTable).where(eq(productsTable.id, productId)).limit(1);
+        if (!product || product.currency !== "Pi" || product.status !== "active") throw new Error("PRODUCT_UNAVAILABLE");
+        const previousQuantity = currentItem?.quantity ?? 0;
+        stockDelta = requestedQuantity - previousQuantity;
+        if (stockDelta > 0 && product.stock < stockDelta) throw new Error("INSUFFICIENT_STOCK");
+        const nextItem: OrderItem = currentItem
+          ? { ...currentItem, quantity: requestedQuantity }
+          : {
+              productId: product.id, sellerId: product.sellerId, productName: product.name,
+              price: Number(product.price), currency: product.currency, quantity: requestedQuantity,
+              imageUrl: product.imageUrls?.[0] ?? null,
+            };
+        if (!Number.isFinite(nextItem.price) || nextItem.price <= 0 || !nextItem.sellerId) throw new Error("PRODUCT_INVALID");
+        nextItems = currentIndex >= 0
+          ? currentItems.map((item, index) => index === currentIndex ? nextItem : item)
+          : [...currentItems, nextItem];
+      }
+
+      if (stockDelta > 0) {
+        const [reserved] = await tx.update(productsTable).set({
+          stock: sql`${productsTable.stock} - ${stockDelta}`,
+          status: sql<string>`CASE WHEN ${productsTable.stock} - ${stockDelta} <= 0 THEN 'sold_out' ELSE 'active' END`,
+        }).where(and(
+          eq(productsTable.id, productId), eq(productsTable.status, "active"), gte(productsTable.stock, stockDelta),
+        )).returning({ id: productsTable.id });
+        if (!reserved) throw new Error("INSUFFICIENT_STOCK");
+      } else if (stockDelta < 0) {
+        const releaseQuantity = Math.abs(stockDelta);
+        await tx.update(productsTable).set({
+          stock: sql`${productsTable.stock} + ${releaseQuantity}`,
+          status: sql<string>`CASE WHEN ${productsTable.status} = 'sold_out' THEN 'active' ELSE ${productsTable.status} END`,
+        }).where(eq(productsTable.id, productId));
+      }
+
+      const total = nextItems.reduce((sum, item) => sum + item.price * item.quantity, 0);
+      if (!Number.isFinite(total) || total <= 0) throw new Error("INVALID_ORDER_TOTAL");
+      const [commissionSetting] = await tx.select().from(platformSettingsTable)
+        .where(eq(platformSettingsTable.key, "commission_percent")).limit(1);
+      const commissionPercent = commissionSetting ? Number(commissionSetting.value) : 5;
+      if (!Number.isFinite(commissionPercent) || commissionPercent < 0 || commissionPercent > 30) throw new Error("INVALID_COMMISSION");
+
+      await tx.delete(sellerOrdersTable).where(eq(sellerOrdersTable.orderId, order.id));
+      const itemsBySeller = new Map<number, OrderItem[]>();
+      for (const item of nextItems) {
+        if (!item.sellerId) throw new Error("PRODUCT_INVALID");
+        const group = itemsBySeller.get(item.sellerId) ?? [];
+        group.push(item); itemsBySeller.set(item.sellerId, group);
+      }
+      for (const [sellerId, sellerItems] of itemsBySeller) {
+        const subtotal = sellerItems.reduce((sum, item) => sum + item.price * item.quantity, 0);
+        const commissionAmount = Math.round(subtotal * commissionPercent / 100 * 1_000_000) / 1_000_000;
+        const sellerAmount = Math.round((subtotal - commissionAmount) * 1_000_000) / 1_000_000;
+        await tx.insert(sellerOrdersTable).values({
+          orderId: order.id, sellerId,
+          items: sellerItems.map(({ sellerId: _sellerId, ...item }) => item),
+          subtotal: subtotal.toFixed(6), commissionPercent: commissionPercent.toFixed(4),
+          commissionAmount: commissionAmount.toFixed(6), sellerAmount: sellerAmount.toFixed(6),
+          currency: "Pi", status: "pending",
+        });
+      }
+      const [saved] = await tx.update(ordersTable).set({
+        items: nextItems, total: total.toFixed(6),
+      }).where(and(
+        eq(ordersTable.id, order.id), eq(ordersTable.userId, req.user!.id), eq(ordersTable.status, "pending"),
+      )).returning();
+      if (!saved) throw new Error("ORDER_NOT_EDITABLE");
+      return saved;
+    });
+    res.json(await toOrderWithSellerOrders(updatedOrder, req.user!.piUsername));
+  } catch (error) {
+    const code = error instanceof Error ? error.message : "";
+    const responses: Record<string, { status: number; error: string }> = {
+      ORDER_NOT_FOUND: { status: 404, error: "Order not found" },
+      ORDER_ITEM_NOT_FOUND: { status: 404, error: "This product is not in the order" },
+      ORDER_NOT_EDITABLE: { status: 409, error: "Only unpaid pending orders can be edited" },
+      PAYMENT_IN_PROGRESS: { status: 409, error: "This order already has a Pi payment attempt. Complete or cancel it with Pi before editing the order." },
+      LAST_ORDER_ITEM: { status: 409, error: "An order must contain at least one product. Cancel the order instead of removing its last item." },
+      PRODUCT_UNAVAILABLE: { status: 409, error: "This product is no longer available for Pi orders" },
+      PRODUCT_INVALID: { status: 409, error: "This product has invalid pricing or seller information" },
+      INSUFFICIENT_STOCK: { status: 409, error: "There is not enough stock for the requested quantity" },
+      INVALID_ORDER_TOTAL: { status: 409, error: "The updated order total is invalid" },
+      INVALID_COMMISSION: { status: 500, error: "Marketplace commission setting is invalid" },
+    };
+    const response = responses[code];
+    if (response) { res.status(response.status).json({ error: response.error }); return; }
+    throw error;
+  }
+}
+
+router.patch("/orders/:id/items/:productId", requireAuth, async (req, res): Promise<void> => {
+  await mutatePendingOrderItem(req, res, false);
+});
+router.delete("/orders/:id/items/:productId", requireAuth, async (req, res): Promise<void> => {
+  await mutatePendingOrderItem(req, res, true);
+});
 
 /* =========================================================
    GET /orders/:id
