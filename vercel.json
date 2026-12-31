@@ -36,6 +36,16 @@
       "has": [
         {
           "type": "host",
+          "value": "^rafmarket-web-git-security-session-9687ba-arvinbibaks-projects\\.vercel\\.app$"
+        }
+      ],
+      "destination": "https://rafmarket-api-server-git-security-s-0f721e-arvinbibaks-projects.vercel.app/api/:path*"
+    },
+    {
+      "source": "/api/:path*",
+      "has": [
+        {
+          "type": "host",
           "value": "^(rafmarket-mainnet-web|rafmarket-mainnet-arvinbibak|rafmarket-mainnet-web-arvinbibaks-projects)\\.vercel\\.app$"
         }
       ],
@@ -46,7 +56,7 @@
       "has": [
         {
           "type": "host",
-          "value": "^(rafmarket-mainnet-preview-arvinbibak|rafmarket-mainnet-web-git-mainnet-arvinbibaks-projects|rafmarket-mainnet-web-git-security-c9b1dd-arvinbibaks-projects|rafmarket-mainnet-web-arvinbibaks-projects|rafmarket-mainnet-web|rafmarket-mainnet-arvinbibak)\\.vercel\\.app$"
+          "value": "^(rafmarket-mainnet-preview-arvinbibak|rafmarket-mainnet-web-git-mainnet-arvinbibaks-projects|rafmarket-mainnet-web-git-security-c9b1dd-arvinbibaks-projects|rafmarket-mainnet-web-arvinbibaks-projects|rafmarket-mainnet-web|rafmarket-mainnet-arvinbibak|rafmarket-web-git-security-session-9687ba-arvinbibaks-projects)\\.vercel\\.app$"
         }
       ],
       "destination": "/index.html"
