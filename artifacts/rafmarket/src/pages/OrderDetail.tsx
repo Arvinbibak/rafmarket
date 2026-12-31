@@ -1,5 +1,5 @@
 import { useParams } from 'wouter';
-import { useGetOrder, getGetOrderQueryKey } from '@workspace/api-client-react';
+import { useGetOrder, getGetOrderQueryKey, useInitiatePayment, useCompletePayment, useCancelPayment } from '@workspace/api-client-react';
 import { Link } from 'wouter';
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -117,8 +117,9 @@ export default function OrderDetail() {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Could not load products.');
       const products = Array.isArray(data.products) ? data.products : [];
-      setAvailableProducts(products.filter((product: any) => product.status === 'active' && product.currency === 'Pi' && product.stock > 0));
-      if (products[0]?.id) setSelectedProductId(String(products[0].id));
+      const available = products.filter((product: any) => product.status === 'active' && product.currency === 'Pi' && product.stock > 0);
+      setAvailableProducts(available);
+      if (available[0]?.id) setSelectedProductId(String(available[0].id));
     } catch (error) {
       setItemsMessage(error instanceof Error ? error.message : 'Could not load products.');
     } finally {
@@ -140,8 +141,10 @@ export default function OrderDetail() {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Could not update order item.');
       await queryClient.invalidateQueries({ queryKey: getGetOrderQueryKey(id) });
+      return true;
     } catch (error) {
       setItemsMessage(error instanceof Error ? error.message : 'Could not update order item.');
+      return false;
     } finally {
       setItemsBusy(false);
     }
@@ -170,8 +173,8 @@ export default function OrderDetail() {
     const productId = Number(selectedProductId);
     if (!id || !Number.isInteger(productId) || productId <= 0) return;
     const existing = order?.items.find((item) => item.productId === productId);
-    await updateOrderItem(productId, (existing?.quantity ?? 0) + addQuantity);
-    setShowProductPicker(false);
+    const saved = await updateOrderItem(productId, (existing?.quantity ?? 0) + addQuantity);
+    if (saved) setShowProductPicker(false);
   };
 
   const packageAction = async (sellerOrderId: number, action: 'confirm-delivery' | 'dispute') => {
