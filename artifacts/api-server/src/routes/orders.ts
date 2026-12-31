@@ -3,6 +3,7 @@ import {
   db,
   ordersTable,
   sellerOrdersTable,
+  escrowLedgerTable,
   cartItemsTable,
   productsTable,
   paymentsTable,
@@ -95,9 +96,12 @@ async function toOrderWithSellerOrders(
     .select({
       sellerOrder: sellerOrdersTable,
       sellerUsername: usersTable.piUsername,
+      escrowStatus: escrowLedgerTable.status,
+      escrowBuyerConfirmedAt: escrowLedgerTable.buyerConfirmedAt,
     })
     .from(sellerOrdersTable)
     .leftJoin(usersTable, eq(sellerOrdersTable.sellerId, usersTable.id))
+    .leftJoin(escrowLedgerTable, eq(escrowLedgerTable.sellerOrderId, sellerOrdersTable.id))
     .where(eq(sellerOrdersTable.orderId, row.id));
   const [payment] = await db
     .select({ status: paymentsTable.status })
@@ -123,6 +127,8 @@ async function toOrderWithSellerOrders(
       shippingCarrier: sellerOrder.shippingCarrier,
       disputeReason: sellerOrder.disputeReason,
       disputeResolution: sellerOrder.disputeResolution,
+      escrowStatus: escrowStatus ?? "legacy_untracked",
+      escrowBuyerConfirmedAt: escrowBuyerConfirmedAt ?? null,
     })),
   };
 }
