@@ -392,6 +392,16 @@ export default function OrderDetail() {
                   <div className="sm:text-right">
                     <p className="font-mono font-bold">{sellerOrder.subtotal} {sellerOrder.currency === 'Pi' ? 'π' : sellerOrder.currency}</p>
                     <p className="text-xs text-muted-foreground uppercase">{sellerOrder.status}</p>
+                    <p className="text-xs mt-1 font-medium text-primary">
+                      {sellerOrder.escrowStatus === 'held' ? 'Funds held by RAFMARKET' :
+                       sellerOrder.escrowStatus === 'release_requested' ? 'Delivery confirmed · payout awaiting review' :
+                       sellerOrder.escrowStatus === 'released' ? 'Seller payout confirmed' :
+                       sellerOrder.escrowStatus === 'disputed' ? 'Funds held · dispute under review' :
+                       sellerOrder.escrowStatus === 'refund_requested' ? 'Refund decision recorded · funds still held' :
+                       sellerOrder.escrowStatus === 'refunded' ? 'Buyer refund confirmed' :
+                       sellerOrder.escrowStatus === 'legacy_untracked' ? 'Legacy order · escrow record unavailable' :
+                       'Escrow status: ' + String(sellerOrder.escrowStatus || 'pending').replaceAll('_', ' ')}
+                    </p>
                   </div>
                 </div>
 
