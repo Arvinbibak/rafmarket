@@ -886,6 +886,7 @@ router.post(
 
       if (
         piPayment.identifier !== sdkPaymentId ||
+        piPayment.direction !== "user_to_app" ||
         !req.user!.piUid ||
         piPayment.user_uid !== req.user!.piUid
       ) {
@@ -974,6 +975,7 @@ router.post(
         !finalResponse.ok ||
         !finalPayment ||
         finalPayment.identifier !== sdkPaymentId ||
+        finalPayment.direction !== "user_to_app" ||
         !req.user!.piUid ||
         finalPayment.user_uid !== req.user!.piUid ||
         !finalPayment.status?.developer_completed ||
